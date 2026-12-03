@@ -45,7 +45,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path cmd/installer/payload | Out-Null
-          python -c "import lzma, shutil; shutil.copyfileobj(open('bin/kary.exe','rb'), lzma.open('cmd/installer/payload/kary.exe.xz','wb', preset=9))"
+          7z a -txz -mx=6 -mmt=on cmd/installer/payload/kary.exe.xz bin/kary.exe
 
       - name: Build KARY-Setup.exe
         shell: pwsh
