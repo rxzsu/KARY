@@ -1,0 +1,316 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/nsvl/kary/internal/core"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// CoreService is the bridge exposed to the frontend.
+type CoreService struct {
+	mgr *core.Manager
+
+	autoMu     sync.Mutex
+	autoCancel context.CancelFunc
+}
+
+func NewCoreService(mgr *core.Manager) *CoreService {
+	return &CoreService{mgr: mgr}
+}
+
+// StartAutoUpdate refreshes subscriptions once a minute when their
+// profile-update-interval has elapsed. Safe to call more than once.
+func (s *CoreService) StartAutoUpdate() {
+	s.autoMu.Lock()
+	if s.autoCancel != nil {
+		s.autoMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.autoCancel = cancel
+	s.autoMu.Unlock()
+
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		s.autoUpdatePass(time.Now())
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				s.autoUpdatePass(time.Now())
+			}
+		}
+	}()
+}
+
+// StopAutoUpdate stops the background checker.
+func (s *CoreService) StopAutoUpdate() {
+	s.autoMu.Lock()
+	defer s.autoMu.Unlock()
+	if s.autoCancel != nil {
+		s.autoCancel()
+		s.autoCancel = nil
+	}
+}
+
+func (s *CoreService) autoUpdatePass(now time.Time) {
+	updated := false
+	for _, p := range s.mgr.Profiles() {
+		if p.SubURL == "" || p.UpdateInterval <= 0 {
+			continue
+		}
+		if p.UpdatedAt > 0 && now.Unix()-p.UpdatedAt < int64(p.UpdateInterval)*3600 {
+			continue
+		}
+		if _, err := s.refreshProfile(p.ID, p.AgeKey); err != nil {
+			s.mgr.AddLog("error", fmt.Sprintf("автообновление «%s»: %v", p.Name, err))
+			continue
+		}
+		s.mgr.AddLog("info", fmt.Sprintf("подписка «%s» обновлена", p.Name))
+		updated = true
+	}
+	if updated {
+		s.mgr.Emit("core:profiles", nil)
+	}
+}
+
+func (s *CoreService) GetState() core.State { return s.mgr.State() }
+
+func (s *CoreService) GetSettings() core.Settings { return s.mgr.Settings() }
+
+func (s *CoreService) SaveSettings(patch core.Settings) (core.Settings, error) {
+	if err := s.mgr.UpdateSettings(patch); err != nil {
+		return s.mgr.Settings(), err
+	}
+	return s.mgr.Settings(), nil
+}
+
+func (s *CoreService) GetProfiles() []core.Profile { return s.mgr.Profiles() }
+
+func (s *CoreService) GetActiveProfile() *core.Profile { return s.mgr.ActiveProfile() }
+
+func (s *CoreService) GetLogs() []core.LogEntry { return s.mgr.Logs() }
+
+func (s *CoreService) Connect() error { return s.mgr.Start() }
+
+func (s *CoreService) Disconnect() error { return s.mgr.Stop() }
+
+func (s *CoreService) Toggle() (core.State, error) {
+	if s.mgr.State().Running {
+		return s.mgr.State(), s.mgr.Stop()
+	}
+	return s.mgr.State(), s.mgr.Start()
+}
+
+func (s *CoreService) SelectNode(tag string) error { return s.mgr.SelectNode(tag) }
+
+func (s *CoreService) PingNodes() []core.Node {
+	return s.mgr.PingAll("https://www.gstatic.com/generate_204")
+}
+
+func (s *CoreService) UseProfile(id string) error { return s.mgr.UseProfile(id) }
+
+func (s *CoreService) RemoveProfile(id string) error { return s.mgr.RemoveProfile(id) }
+
+// ImportSubscription downloads a subscription URL and stores it as a profile.
+func (s *CoreService) ImportSubscription(link, name, ageKey string) (core.Profile, error) {
+	link = strings.TrimSpace(link)
+	if core.IsHappLink(link) {
+		plain, err := core.DecryptHappLink(link)
+		if err != nil {
+			return core.Profile{}, fmt.Errorf("happ-ссылка: %w", err)
+		}
+		link = strings.TrimSpace(plain)
+	}
+
+	body, hdr, err := fetchSubscription(link)
+	if err != nil {
+		return core.Profile{}, err
+	}
+	nodes, rules, meta, err := core.ParseResponse(body, hdr, ageKey)
+	if err != nil {
+		return core.Profile{}, err
+	}
+	if name == "" {
+		name = meta.Title
+	}
+	if name == "" {
+		if u, err := url.Parse(link); err == nil {
+			name = u.Host
+		}
+	}
+
+	p := core.Profile{
+		ID:             newID(),
+		Name:           strings.TrimSpace(name),
+		SubURL:         link,
+		UpdatedAt:      time.Now().Unix(),
+		Nodes:          nodes,
+		Used:           meta.Used,
+		Total:          meta.Total,
+		Expire:         meta.Expire,
+		UpdateInterval: meta.UpdateInterval,
+		WebPage:        meta.WebPage,
+		SupportURL:     meta.SupportURL,
+		Rules:          rules,
+		AgeKey:         ageKey,
+	}
+	if err := s.mgr.SaveProfile(p); err != nil {
+		return core.Profile{}, err
+	}
+	return p, nil
+}
+
+// RefreshProfile re-downloads an existing subscription.
+func (s *CoreService) RefreshProfile(id, ageKey string) (core.Profile, error) {
+	return s.refreshProfile(id, ageKey)
+}
+
+func (s *CoreService) refreshProfile(id, ageKey string) (core.Profile, error) {
+	var target *core.Profile
+	for _, p := range s.mgr.Profiles() {
+		if p.ID == id {
+			cp := p
+			target = &cp
+			break
+		}
+	}
+	if target == nil {
+		return core.Profile{}, fmt.Errorf("подписка не найдена")
+	}
+	if target.SubURL == "" {
+		return core.Profile{}, fmt.Errorf("это профиль без ссылки, обновлять нечего")
+	}
+	if ageKey == "" {
+		ageKey = target.AgeKey
+	}
+	body, hdr, err := fetchSubscription(target.SubURL)
+	if err != nil {
+		return core.Profile{}, err
+	}
+	nodes, rules, meta, err := core.ParseResponse(body, hdr, ageKey)
+	if err != nil {
+		return core.Profile{}, err
+	}
+	target.Nodes = nodes
+	target.UpdatedAt = time.Now().Unix()
+	target.Used = meta.Used
+	target.Total = meta.Total
+	target.Expire = meta.Expire
+	target.UpdateInterval = meta.UpdateInterval
+	target.WebPage = meta.WebPage
+	target.SupportURL = meta.SupportURL
+	target.Rules = rules
+	if ageKey != "" {
+		target.AgeKey = ageKey
+	}
+	if err := s.mgr.SaveProfile(*target); err != nil {
+		return core.Profile{}, err
+	}
+	return *target, nil
+}
+
+// ImportLinks accepts pasted share links (one per line) as a local profile.
+func (s *CoreService) ImportLinks(text, name, ageKey string) (core.Profile, error) {
+	trimmed := strings.TrimSpace(text)
+	if core.IsHappLink(trimmed) {
+		return s.ImportSubscription(trimmed, name, ageKey)
+	}
+	nodes, err := core.ParseLinks(text)
+	if err != nil {
+		return core.Profile{}, err
+	}
+	if name == "" {
+		name = "Вставленные ссылки"
+	}
+	p := core.Profile{
+		ID:        newID(),
+		Name:      name,
+		UpdatedAt: time.Now().Unix(),
+		Nodes:     nodes,
+	}
+	if err := s.mgr.SaveProfile(p); err != nil {
+		return core.Profile{}, err
+	}
+	return p, nil
+}
+
+// WindowMinimise hides the window to the taskbar.
+func (s *CoreService) WindowMinimise() {
+	if w := application.Get().Window.Current(); w != nil {
+		w.Minimise()
+	}
+}
+
+// WindowToggleMaximise switches between maximised and normal.
+func (s *CoreService) WindowToggleMaximise() {
+	if w := application.Get().Window.Current(); w != nil {
+		w.ToggleMaximise()
+	}
+}
+
+// WindowClose quits the app.
+func (s *CoreService) WindowClose() {
+	if w := application.Get().Window.Current(); w != nil {
+		w.Close()
+	}
+}
+
+// AppInfo returns static metadata for the about screen.
+func (s *CoreService) AppInfo() map[string]string {
+	return map[string]string{
+		"version":     AppVersion,
+		"core":        coreVersion,
+		"dataDir":     s.mgr.DataDir(),
+		"corePath":    s.mgr.CorePath(),
+		"engine":      "sing-box",
+		"platform":    "windows",
+	}
+}
+
+func fetchSubscription(link string) ([]byte, http.Header, error) {
+	u, err := url.Parse(strings.TrimSpace(link))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, nil, fmt.Errorf("нужна http(s)-ссылка на подписку")
+	}
+
+	client := &http.Client{Timeout: 20 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	req.Header.Set("User-Agent", "KARY/"+AppVersion+" (sing-box)")
+	req.Header.Set("Accept", "*/*")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, nil, fmt.Errorf("не удалось скачать подписку: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, nil, fmt.Errorf("сервер ответил %s", resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, nil, err
+	}
+	return body, resp.Header, nil
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

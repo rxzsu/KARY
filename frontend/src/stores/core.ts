@@ -1,0 +1,198 @@
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import { Events } from '@wailsio/runtime'
+import { CoreService } from '../../bindings/github.com/nsvl/kary'
+import type {
+  LogEntry,
+  Node,
+  Profile,
+  Settings,
+  State,
+} from '../../bindings/github.com/nsvl/kary/internal/core/models'
+
+export interface Traffic {
+  up: number
+  down: number
+}
+
+export type Tab = 'home' | 'servers' | 'logs' | 'settings'
+
+export const useCore = defineStore('core', () => {
+  const state = ref<State>({
+    running: false,
+    starting: false,
+    activeNode: '',
+    activeProfile: '',
+    startedAt: 0,
+    coreVersion: '',
+    mixedPort: 2080,
+    systemProxy: false,
+    lastError: '',
+  })
+  const settings = ref<Settings>({
+    activeProfile: '',
+    activeNode: '',
+    mixedPort: 2080,
+    clashPort: 9090,
+    clashSecret: '',
+    systemProxy: true,
+    launchAtLogin: false,
+  })
+  const profiles = ref<Profile[]>([])
+  const activeProfile = ref<Profile | null>(null)
+  const logs = ref<LogEntry[]>([])
+  const traffic = ref<Traffic>({ up: 0, down: 0 })
+  const tab = ref<Tab>('home')
+  const busy = ref(false)
+  const error = ref('')
+  const info = ref<Record<string, string | undefined>>({})
+
+  const running = computed(() => state.value.running)
+  const connecting = computed(() => state.value.starting)
+
+  const nodes = computed<Node[]>(() => activeProfile.value?.nodes ?? [])
+
+  const currentNode = computed<Node | null>(() => {
+    const list = nodes.value
+    if (!list.length) return null
+    return list.find((n) => n.tag === state.value.activeNode) ?? list[0]
+  })
+
+  let initialized = false
+
+  async function init() {
+    if (initialized) return
+    initialized = true
+
+    Events.On('core:state', (e) => {
+      state.value = e.data as State
+      if (state.value.lastError) error.value = state.value.lastError
+    })
+    Events.On('core:traffic', (e) => {
+      traffic.value = e.data as Traffic
+    })
+    Events.On('core:log', (e) => {
+      logs.value = [...logs.value.slice(-399), e.data as LogEntry]
+    })
+    Events.On('core:profiles', () => {
+      void refreshAll()
+    })
+
+    await refreshAll()
+    info.value = (await CoreService.AppInfo()) ?? {}
+  }
+
+  async function refreshAll() {
+    state.value = await CoreService.GetState()
+    settings.value = await CoreService.GetSettings()
+    profiles.value = (await CoreService.GetProfiles()) ?? []
+    activeProfile.value = await CoreService.GetActiveProfile()
+    logs.value = (await CoreService.GetLogs()) ?? []
+  }
+
+  async function toggle() {
+    busy.value = true
+    error.value = ''
+    try {
+      if (state.value.running) {
+        await CoreService.Disconnect()
+      } else {
+        state.value = { ...state.value, starting: true }
+        await CoreService.Connect()
+      }
+    } catch (e: any) {
+      error.value = String(e?.message ?? e)
+    } finally {
+      busy.value = false
+      state.value = await CoreService.GetState()
+    }
+  }
+
+  async function selectNode(tag: string) {
+    try {
+      await CoreService.SelectNode(tag)
+      state.value = await CoreService.GetState()
+    } catch (e: any) {
+      error.value = String(e?.message ?? e)
+    }
+  }
+
+  async function pingAll() {
+    busy.value = true
+    try {
+      await CoreService.PingNodes()
+      activeProfile.value = await CoreService.GetActiveProfile()
+      profiles.value = (await CoreService.GetProfiles()) ?? []
+    } finally {
+      busy.value = false
+    }
+  }
+
+  async function importSubscription(link: string, name: string, ageKey = '') {
+    const p = await CoreService.ImportSubscription(link, name, ageKey)
+    await refreshAll()
+    return p
+  }
+
+  async function importLinks(text: string, name: string, ageKey = '') {
+    const p = await CoreService.ImportLinks(text, name, ageKey)
+    await refreshAll()
+    return p
+  }
+
+  async function refreshProfile(id: string, ageKey = '') {
+    busy.value = true
+    try {
+      await CoreService.RefreshProfile(id, ageKey)
+      await refreshAll()
+    } finally {
+      busy.value = false
+    }
+  }
+
+  async function removeProfile(id: string) {
+    await CoreService.RemoveProfile(id)
+    await refreshAll()
+  }
+
+  async function useProfile(id: string) {
+    await CoreService.UseProfile(id)
+    await refreshAll()
+  }
+
+  async function saveSettings(patch: Partial<Settings>) {
+    settings.value = await CoreService.SaveSettings({
+      ...settings.value,
+      ...patch,
+    } as Settings)
+    state.value = await CoreService.GetState()
+  }
+
+  return {
+    state,
+    settings,
+    profiles,
+    activeProfile,
+    logs,
+    traffic,
+    tab,
+    busy,
+    error,
+    info,
+    running,
+    connecting,
+    nodes,
+    currentNode,
+    init,
+    refreshAll,
+    toggle,
+    selectNode,
+    pingAll,
+    importSubscription,
+    importLinks,
+    refreshProfile,
+    removeProfile,
+    useProfile,
+    saveSettings,
+  }
+})
