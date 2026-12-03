@@ -14,6 +14,9 @@ import (
 
 const maxLogs = 400
 
+// applySystemProxy is a variable so tests can simulate a failed registry write.
+var applySystemProxy = SetSystemProxy
+
 // Manager owns the sing-box sidecar process and the app state.
 type Manager struct {
 	mu       sync.RWMutex
@@ -145,6 +148,7 @@ func (m *Manager) SaveProfile(p Profile) error {
 	list := append([]Profile(nil), m.profiles...)
 	set := m.settings
 	m.state.ActiveProfile = set.ActiveProfile
+	stale := replaced && set.ActiveProfile == p.ID && m.state.Running
 	m.mu.Unlock()
 
 	if err := m.store.SaveProfiles(list); err != nil {
@@ -154,6 +158,9 @@ func (m *Manager) SaveProfile(p Profile) error {
 		return err
 	}
 	m.emitState()
+	if stale {
+		m.notifyConfigStale()
+	}
 	return nil
 }
 
@@ -186,6 +193,8 @@ func (m *Manager) RemoveProfile(id string) error {
 // UseProfile switches the active subscription.
 func (m *Manager) UseProfile(id string) error {
 	m.mu.Lock()
+	old := m.settings.ActiveProfile
+	stale := m.state.Running && old != "" && old != id
 	m.settings.ActiveProfile = id
 	m.state.ActiveProfile = id
 	set := m.settings
@@ -195,13 +204,24 @@ func (m *Manager) UseProfile(id string) error {
 		return err
 	}
 	m.emitState()
+	if stale {
+		m.notifyConfigStale()
+	}
 	return nil
+}
+
+// notifyConfigStale tells the UI that the running core still uses the old config.
+func (m *Manager) notifyConfigStale() {
+	m.AddLog("warn", "подписка обновлена — переподключитесь, чтобы применить новые узлы")
+	m.Emit("core:config-stale", nil)
 }
 
 // UpdateSettings patches ports and toggles.
 func (m *Manager) UpdateSettings(patch Settings) error {
 	m.mu.Lock()
 	oldAutostart := m.settings.LaunchAtLogin
+	oldProxy := m.settings.SystemProxy
+	oldMixedPort := m.settings.MixedPort
 	if patch.MixedPort > 0 && patch.MixedPort != m.settings.MixedPort {
 		m.settings.MixedPort = patch.MixedPort
 		m.state.MixedPort = patch.MixedPort
@@ -215,6 +235,19 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	running := m.state.Running
 	m.mu.Unlock()
 
+	// Apply first: never persist a setting we could not actually apply.
+	appliedProxy := false
+	if oldProxy && !set.SystemProxy {
+		if err := applySystemProxy("", 0, false); err != nil {
+			return fmt.Errorf("системный прокси: %w", err)
+		}
+	} else if set.SystemProxy && running && (!oldProxy || oldMixedPort != set.MixedPort) {
+		if err := applySystemProxy("127.0.0.1", set.MixedPort, true); err != nil {
+			return fmt.Errorf("системный прокси: %w", err)
+		}
+		appliedProxy = true
+	}
+
 	if err := m.store.SaveSettings(set); err != nil {
 		return err
 	}
@@ -223,11 +256,14 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 			return fmt.Errorf("автозапуск: %w", err)
 		}
 	}
-	if running && set.SystemProxy {
-		_ = SetSystemProxy("127.0.0.1", set.MixedPort, true)
-	} else if !set.SystemProxy {
-		_ = SetSystemProxy("", 0, false)
+
+	m.mu.Lock()
+	if !set.SystemProxy {
+		m.state.SystemProxy = false
+	} else if appliedProxy {
+		m.state.SystemProxy = true
 	}
+	m.mu.Unlock()
 	m.emitState()
 	return nil
 }
@@ -338,7 +374,7 @@ func (m *Manager) Start() error {
 	m.addLog(LogEntry{Level: "info", Message: fmt.Sprintf("ядро запущено, mixed порт %d", mixedPort), Time: time.Now().UnixMilli()})
 
 	if sysProxy {
-		if err := SetSystemProxy("127.0.0.1", mixedPort, true); err == nil {
+		if err := applySystemProxy("127.0.0.1", mixedPort, true); err == nil {
 			m.mu.Lock()
 			m.state.SystemProxy = true
 			m.mu.Unlock()
@@ -378,7 +414,7 @@ func (m *Manager) Stop() error {
 	case <-time.After(3 * time.Second):
 	}
 
-	_ = SetSystemProxy("", 0, false)
+	_ = applySystemProxy("", 0, false)
 
 	m.mu.Lock()
 	m.cmd = nil
@@ -400,23 +436,36 @@ func (m *Manager) Stop() error {
 
 // SelectNode switches the active outbound and remembers it.
 func (m *Manager) SelectNode(tag string) error {
-	m.mu.Lock()
+	m.mu.RLock()
 	clash := m.clash
 	running := m.state.Running
-	m.settings.ActiveNode = tag
-	m.state.ActiveNode = tag
-	set := m.settings
-	m.mu.Unlock()
+	oldTag := m.settings.ActiveNode
+	m.mu.RUnlock()
 
 	if running && clash != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		err := clash.Select(ctx, "proxy", tag)
 		cancel()
 		if err != nil {
+			m.AddLog("error", fmt.Sprintf("не удалось выбрать узел %s: %v", tag, err))
 			return err
 		}
 	}
-	_ = m.store.SaveSettings(set)
+
+	m.mu.Lock()
+	m.settings.ActiveNode = tag
+	m.state.ActiveNode = tag
+	set := m.settings
+	m.mu.Unlock()
+
+	if err := m.store.SaveSettings(set); err != nil {
+		m.mu.Lock()
+		m.settings.ActiveNode = oldTag
+		m.state.ActiveNode = oldTag
+		m.mu.Unlock()
+		m.AddLog("error", fmt.Sprintf("не удалось сохранить узел: %v", err))
+		return fmt.Errorf("сохранить узел: %w", err)
+	}
 	m.emitState()
 	return nil
 }
@@ -470,9 +519,8 @@ func (m *Manager) PingAll(testURL string) []Node {
 			}
 		}
 	}
-	list := append([]Profile(nil), m.profiles...)
 	m.mu.Unlock()
-	_ = m.store.SaveProfiles(list)
+	// Delays are in-memory only; writing profiles here would just churn the file.
 	m.emitState()
 	return nodes
 }
@@ -493,7 +541,7 @@ func (m *Manager) watch(cmd *exec.Cmd) {
 	m.mu.Unlock()
 
 	if !stopping {
-		_ = SetSystemProxy("", 0, false)
+		_ = applySystemProxy("", 0, false)
 		m.mu.Lock()
 		m.state.SystemProxy = false
 		m.mu.Unlock()

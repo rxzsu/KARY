@@ -1,8 +1,14 @@
 package core
 
 import (
+	"bytes"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -95,6 +101,179 @@ func TestManagerLifecycle(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no state events emitted: %v", events)
+	}
+}
+
+func TestUpdateSettingsSurfacesProxyError(t *testing.T) {
+	oldApply := applySystemProxy
+	defer func() { applySystemProxy = oldApply }()
+	applySystemProxy = func(host string, port int, enable bool) error {
+		return errors.New("registry недоступен")
+	}
+
+	dir := t.TempDir()
+	store := NewStore(dir)
+	set := defaultSettings()
+	set.SystemProxy = true
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewManager(store, "", nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.state.Running = true
+	m.state.SystemProxy = true
+	m.mu.Unlock()
+
+	patch := set
+	patch.SystemProxy = false
+	if err := m.UpdateSettings(patch); err == nil {
+		t.Fatal("expected system proxy error")
+	}
+	if got := m.State().SystemProxy; !got {
+		t.Fatal("state changed even though proxy was not disabled")
+	}
+	saved, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.SystemProxy {
+		t.Fatal("failed setting was persisted")
+	}
+}
+
+func TestPingAllDoesNotRewriteProfiles(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"delay":42}`))
+	}))
+	defer srv.Close()
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	store := NewStore(dir)
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveProfiles([]Profile{{ID: "p", Name: "p", Nodes: nodes}}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(store.Path("profiles.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewManager(store, "", nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.state.Running = true
+	m.clash = NewClash(port, "")
+	m.mu.Unlock()
+
+	if got := m.PingAll("http://example.com"); len(got) == 0 {
+		t.Fatal("no nodes pinged")
+	}
+	after, err := os.ReadFile(store.Path("profiles.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("profiles.json was rewritten by ping")
+	}
+}
+
+func TestSelectNodeKeepsOldNodeOnAPIError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte("boom"))
+	}))
+	defer srv.Close()
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	store := NewStore(dir)
+	set := defaultSettings()
+	set.ActiveNode = "old"
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewManager(store, "", nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.state.Running = true
+	m.clash = NewClash(port, "")
+	m.mu.Unlock()
+
+	if err := m.SelectNode("new"); err == nil {
+		t.Fatal("expected Clash API error")
+	}
+	if got := m.State().ActiveNode; got != "old" {
+		t.Fatalf("active node = %q, want old", got)
+	}
+	saved, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.ActiveNode != "old" {
+		t.Fatalf("saved node = %q, want old", saved.ActiveNode)
+	}
+}
+
+func TestSaveProfileMarksConfigStaleWhenRunning(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+
+	var events []string
+	m := NewManager(store, "", func(name string, _ any) { events = append(events, name) })
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Profile{ID: "p", Name: "p", Nodes: nodes}
+	if err := m.SaveProfile(p); err != nil {
+		t.Fatal(err)
+	}
+
+	m.mu.Lock()
+	m.state.Running = true
+	m.mu.Unlock()
+	p.Name = "updated"
+	if err := m.SaveProfile(p); err != nil {
+		t.Fatal(err)
+	}
+
+	found := false
+	for _, name := range events {
+		if name == "core:config-stale" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no config-stale event: %v", events)
 	}
 }
 

@@ -3,6 +3,8 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -85,13 +87,31 @@ func (s *Store) LoadProfiles() ([]Profile, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
+	for i := range list {
+		plain, decErr := unprotectSecret(list[i].AgeKey)
+		if decErr != nil {
+			// Keep the encrypted blob so it can still be decrypted later.
+			log.Printf("age-ключ профиля %s: %v", list[i].ID, decErr)
+			continue
+		}
+		list[i].AgeKey = plain
+	}
 	return list, err
 }
 
 func (s *Store) SaveProfiles(list []Profile) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.writeJSON("profiles.json", list)
+	stored := make([]Profile, len(list))
+	copy(stored, list)
+	for i := range stored {
+		enc, err := protectSecret(stored[i].AgeKey)
+		if err != nil {
+			return fmt.Errorf("age-ключ профиля %s: %w", stored[i].ID, err)
+		}
+		stored[i].AgeKey = enc
+	}
+	return s.writeJSON("profiles.json", stored)
 }
 
 // WriteConfig stores the generated sing-box config for the running session.

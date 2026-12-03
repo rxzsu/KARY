@@ -65,6 +65,8 @@ go test ./internal/... # парсер + валидация конфига ядр
 | Happ | `happ://crypt` … `happ://crypt5` (RSA PKCS#1 v1.5, для crypt5 — CDAB + ChaCha20-Poly1305) |
 | age | ASCII-armored age-файл + ключ `AGE-SECRET-KEY-1…` / `…-PQ-1…` |
 
+Ключ age хранится в `profiles.json` не в открытом виде: на Windows он шифруется через DPAPI текущего пользователя.
+
 Из заголовков берём лимит трафика, дату окончания, интервал обновления и ссылку на веб-страницу подписки.
 
 Правила Clash (`DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `IP-CIDR`, `SRC-IP-CIDR`, `PROCESS-NAME`,
