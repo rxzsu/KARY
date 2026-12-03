@@ -44,6 +44,22 @@ const uptime = computed(() => fmtUptime(store.state.startedAt, now.value))
         </button>
       </div>
 
+      <div
+        v-if="store.configStale"
+        class="mt-4 flex w-full items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5"
+      >
+        <div class="text-[12px] text-amber-100/90">
+          подписка обновилась — переподключитесь, чтобы применить новые узлы
+        </div>
+        <button
+          class="shrink-0 rounded-lg border border-amber-300/40 px-2.5 py-1 text-[11px] text-amber-100 transition-colors hover:bg-amber-300/10 disabled:opacity-50"
+          :disabled="store.busy"
+          @click="store.reconnect()"
+        >
+          переподключить
+        </button>
+      </div>
+
       <div class="mt-8">
         <ConnectOrb :status="status" @toggle="store.toggle()" />
       </div>

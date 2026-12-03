@@ -46,6 +46,7 @@ export const useCore = defineStore('core', () => {
   const busy = ref(false)
   const error = ref('')
   const info = ref<Record<string, string | undefined>>({})
+  const configStale = ref(false)
 
   const running = computed(() => state.value.running)
   const connecting = computed(() => state.value.starting)
@@ -77,6 +78,9 @@ export const useCore = defineStore('core', () => {
     Events.On('core:profiles', () => {
       void refreshAll()
     })
+    Events.On('core:config-stale', () => {
+      configStale.value = true
+    })
 
     await refreshAll()
     info.value = (await CoreService.AppInfo()) ?? {}
@@ -96,10 +100,28 @@ export const useCore = defineStore('core', () => {
     try {
       if (state.value.running) {
         await CoreService.Disconnect()
+        configStale.value = false
       } else {
         state.value = { ...state.value, starting: true }
         await CoreService.Connect()
+        configStale.value = false
       }
+    } catch (e: any) {
+      error.value = String(e?.message ?? e)
+    } finally {
+      busy.value = false
+      state.value = await CoreService.GetState()
+    }
+  }
+
+  async function reconnect() {
+    busy.value = true
+    error.value = ''
+    try {
+      await CoreService.Disconnect()
+      configStale.value = false
+      state.value = { ...state.value, starting: true }
+      await CoreService.Connect()
     } catch (e: any) {
       error.value = String(e?.message ?? e)
     } finally {
@@ -179,6 +201,7 @@ export const useCore = defineStore('core', () => {
     busy,
     error,
     info,
+    configStale,
     running,
     connecting,
     nodes,
@@ -186,6 +209,7 @@ export const useCore = defineStore('core', () => {
     init,
     refreshAll,
     toggle,
+    reconnect,
     selectNode,
     pingAll,
     importSubscription,
