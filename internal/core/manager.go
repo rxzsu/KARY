@@ -1,0 +1,606 @@
+package core
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+)
+
+const maxLogs = 400
+
+// Manager owns the sing-box sidecar process and the app state.
+type Manager struct {
+	mu       sync.RWMutex
+	store    *Store
+	corePath string
+	settings Settings
+	profiles []Profile
+	state    State
+
+	clash    *Clash
+	cmd      *exec.Cmd
+	cancel   context.CancelFunc
+	stopping bool
+	logs     []LogEntry
+	emit     func(name string, data any)
+}
+
+func NewManager(store *Store, corePath string, emit func(string, any)) *Manager {
+	m := &Manager{
+		store:    store,
+		corePath: corePath,
+		settings: defaultSettings(),
+		emit:     emit,
+	}
+	m.state = State{CoreVersion: "1.14.7", MixedPort: m.settings.MixedPort}
+	return m
+}
+
+// Load restores persisted settings and profiles.
+func (m *Manager) Load() error {
+	set, err := m.store.LoadSettings()
+	if err != nil {
+		return err
+	}
+	profiles, err := m.store.LoadProfiles()
+	if err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	m.settings = set
+	for i := range profiles {
+		profiles[i].Nodes = Hydrate(profiles[i].Nodes)
+	}
+	m.profiles = profiles
+	m.state.MixedPort = set.MixedPort
+	m.state.ActiveNode = set.ActiveNode
+	m.state.ActiveProfile = set.ActiveProfile
+	// Settings describe what to apply on connect; state describes what is
+	// applied right now. The proxy is not applied until the core starts.
+	m.state.SystemProxy = false
+	if p := m.activeProfileLocked(); p != nil {
+		m.state.ActiveProfile = p.ID
+	}
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *Manager) State() State {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.state
+}
+
+func (m *Manager) Settings() Settings {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.settings
+}
+
+func (m *Manager) Profiles() []Profile {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]Profile, len(m.profiles))
+	copy(out, m.profiles)
+	return out
+}
+
+func (m *Manager) Logs() []LogEntry {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]LogEntry, len(m.logs))
+	copy(out, m.logs)
+	return out
+}
+
+// ActiveProfile returns the profile currently selected in settings.
+func (m *Manager) ActiveProfile() *Profile {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	p := m.activeProfileLocked()
+	if p == nil {
+		return nil
+	}
+	cp := *p
+	cp.Nodes = append([]Node(nil), p.Nodes...)
+	return &cp
+}
+
+func (m *Manager) activeProfileLocked() *Profile {
+	for i := range m.profiles {
+		if m.profiles[i].ID == m.settings.ActiveProfile {
+			return &m.profiles[i]
+		}
+	}
+	if len(m.profiles) > 0 {
+		return &m.profiles[0]
+	}
+	return nil
+}
+
+// SaveProfile inserts or updates a subscription.
+func (m *Manager) SaveProfile(p Profile) error {
+	m.mu.Lock()
+	replaced := false
+	for i := range m.profiles {
+		if m.profiles[i].ID == p.ID {
+			m.profiles[i] = p
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		m.profiles = append(m.profiles, p)
+	}
+	if m.settings.ActiveProfile == "" || m.settings.ActiveProfile != p.ID && !replaced {
+		m.settings.ActiveProfile = p.ID
+	}
+	list := append([]Profile(nil), m.profiles...)
+	set := m.settings
+	m.state.ActiveProfile = set.ActiveProfile
+	m.mu.Unlock()
+
+	if err := m.store.SaveProfiles(list); err != nil {
+		return err
+	}
+	if err := m.store.SaveSettings(set); err != nil {
+		return err
+	}
+	m.emitState()
+	return nil
+}
+
+// RemoveProfile deletes a subscription and switches to another one if needed.
+func (m *Manager) RemoveProfile(id string) error {
+	m.mu.Lock()
+	out := m.profiles[:0]
+	for _, p := range m.profiles {
+		if p.ID != id {
+			out = append(out, p)
+		}
+	}
+	m.profiles = out
+	if m.settings.ActiveProfile == id {
+		m.settings.ActiveProfile = ""
+		if len(m.profiles) > 0 {
+			m.settings.ActiveProfile = m.profiles[0].ID
+		}
+	}
+	list := append([]Profile(nil), m.profiles...)
+	set := m.settings
+	m.mu.Unlock()
+
+	if err := m.store.SaveProfiles(list); err != nil {
+		return err
+	}
+	return m.store.SaveSettings(set)
+}
+
+// UseProfile switches the active subscription.
+func (m *Manager) UseProfile(id string) error {
+	m.mu.Lock()
+	m.settings.ActiveProfile = id
+	m.state.ActiveProfile = id
+	set := m.settings
+	m.mu.Unlock()
+
+	if err := m.store.SaveSettings(set); err != nil {
+		return err
+	}
+	m.emitState()
+	return nil
+}
+
+// UpdateSettings patches ports and toggles.
+func (m *Manager) UpdateSettings(patch Settings) error {
+	m.mu.Lock()
+	oldAutostart := m.settings.LaunchAtLogin
+	if patch.MixedPort > 0 && patch.MixedPort != m.settings.MixedPort {
+		m.settings.MixedPort = patch.MixedPort
+		m.state.MixedPort = patch.MixedPort
+	}
+	if patch.ClashPort > 0 {
+		m.settings.ClashPort = patch.ClashPort
+	}
+	m.settings.SystemProxy = patch.SystemProxy
+	m.settings.LaunchAtLogin = patch.LaunchAtLogin
+	set := m.settings
+	running := m.state.Running
+	m.mu.Unlock()
+
+	if err := m.store.SaveSettings(set); err != nil {
+		return err
+	}
+	if set.LaunchAtLogin != oldAutostart {
+		if err := SetLaunchAtLogin(set.LaunchAtLogin); err != nil {
+			return fmt.Errorf("автозапуск: %w", err)
+		}
+	}
+	if running && set.SystemProxy {
+		_ = SetSystemProxy("127.0.0.1", set.MixedPort, true)
+	} else if !set.SystemProxy {
+		_ = SetSystemProxy("", 0, false)
+	}
+	m.emitState()
+	return nil
+}
+
+// ApplyLaunchAtLogin reconciles the registry entry with the saved setting on startup.
+func (m *Manager) ApplyLaunchAtLogin() error {
+	m.mu.RLock()
+	enabled := m.settings.LaunchAtLogin
+	m.mu.RUnlock()
+	if err := SetLaunchAtLogin(enabled); err != nil {
+		return fmt.Errorf("автозапуск: %w", err)
+	}
+	return nil
+}
+
+// Start launches the core with the active subscription.
+func (m *Manager) Start() error {
+	m.mu.Lock()
+	if m.state.Running || m.state.Starting {
+		m.mu.Unlock()
+		return nil
+	}
+	p := m.activeProfileLocked()
+	if p == nil || len(p.Nodes) == 0 {
+		m.mu.Unlock()
+		return errors.New("сначала добавь подписку")
+	}
+	if !PortFree(m.settings.MixedPort) {
+		port := m.settings.MixedPort
+		m.mu.Unlock()
+		return fmt.Errorf("порт %d занят другим приложением", port)
+	}
+	if !PortFree(m.settings.ClashPort) {
+		port := m.settings.ClashPort
+		m.mu.Unlock()
+		return fmt.Errorf("порт управления %d занят", port)
+	}
+
+	cfg, err := BuildConfig(p.Nodes, p.Rules, m.settings.ActiveNode, m.settings.MixedPort, m.settings.ClashPort, m.settings.ClashSecret)
+	if err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	cfgPath, err := m.store.WriteConfig(cfg)
+	if err != nil {
+		m.mu.Unlock()
+		return err
+	}
+
+	m.state.Starting = true
+	m.state.LastError = ""
+	m.stopping = false
+	mixedPort := m.settings.MixedPort
+	clashPort := m.settings.ClashPort
+	secret := m.settings.ClashSecret
+	sysProxy := m.settings.SystemProxy
+	activeNode := m.settings.ActiveNode
+	m.mu.Unlock()
+	m.emitState()
+
+	cmd := exec.Command(m.corePath, "run", "-c", cfgPath, "--disable-color")
+	hideWindow(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		m.fail(err)
+		return err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		m.fail(err)
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		m.fail(err)
+		return err
+	}
+
+	m.mu.Lock()
+	m.cmd = cmd
+	m.clash = NewClash(clashPort, secret)
+	m.mu.Unlock()
+
+	go m.pump(stdout)
+	go m.pump(stderr)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	readyErr := m.clash.WaitReady(ctx, 8*time.Second)
+	cancel()
+	if readyErr != nil {
+		_ = m.Stop()
+		m.fail(fmt.Errorf("ядро не запустилось: %w", readyErr))
+		return readyErr
+	}
+
+	if activeNode != "" {
+		selectCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_ = m.clash.Select(selectCtx, "proxy", activeNode)
+		cancel()
+	}
+
+	m.mu.Lock()
+	m.state.Running = true
+	m.state.Starting = false
+	m.state.StartedAt = time.Now().Unix()
+	m.state.MixedPort = mixedPort
+	m.mu.Unlock()
+	m.emitState()
+	m.addLog(LogEntry{Level: "info", Message: fmt.Sprintf("ядро запущено, mixed порт %d", mixedPort), Time: time.Now().UnixMilli()})
+
+	if sysProxy {
+		if err := SetSystemProxy("127.0.0.1", mixedPort, true); err == nil {
+			m.mu.Lock()
+			m.state.SystemProxy = true
+			m.mu.Unlock()
+			m.emitState()
+		} else {
+			m.addLog(LogEntry{Level: "error", Message: "системный прокси: " + err.Error(), Time: time.Now().UnixMilli()})
+		}
+	}
+
+	go m.watch(cmd)
+	go m.trafficLoop()
+	return nil
+}
+
+// Stop terminates the core and restores the system proxy.
+func (m *Manager) Stop() error {
+	m.mu.Lock()
+	if m.cmd == nil {
+		m.state.Running = false
+		m.state.Starting = false
+		m.mu.Unlock()
+		m.emitState()
+		return nil
+	}
+	cmd := m.cmd
+	m.stopping = true
+	m.mu.Unlock()
+
+	_ = cmd.Process.Kill()
+	done := make(chan struct{})
+	go func() {
+		_, _ = cmd.Process.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+	}
+
+	_ = SetSystemProxy("", 0, false)
+
+	m.mu.Lock()
+	m.cmd = nil
+	m.clash = nil
+	m.state.Running = false
+	m.state.Starting = false
+	m.state.SystemProxy = false
+	m.state.StartedAt = 0
+	if m.cancel != nil {
+		m.cancel()
+		m.cancel = nil
+	}
+	m.mu.Unlock()
+
+	m.emitState()
+	m.addLog(LogEntry{Level: "info", Message: "ядро остановлено", Time: time.Now().UnixMilli()})
+	return nil
+}
+
+// SelectNode switches the active outbound and remembers it.
+func (m *Manager) SelectNode(tag string) error {
+	m.mu.Lock()
+	clash := m.clash
+	running := m.state.Running
+	m.settings.ActiveNode = tag
+	m.state.ActiveNode = tag
+	set := m.settings
+	m.mu.Unlock()
+
+	if running && clash != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		err := clash.Select(ctx, "proxy", tag)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
+	_ = m.store.SaveSettings(set)
+	m.emitState()
+	return nil
+}
+
+// PingAll measures latency for every node of the active profile.
+func (m *Manager) PingAll(testURL string) []Node {
+	m.mu.Lock()
+	p := m.activeProfileLocked()
+	clash := m.clash
+	running := m.state.Running
+	var nodes []Node
+	if p != nil {
+		nodes = append([]Node(nil), p.Nodes...)
+	}
+	m.mu.Unlock()
+
+	if !running || clash == nil {
+		return nodes
+	}
+	if testURL == "" {
+		testURL = "https://www.gstatic.com/generate_204"
+	}
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for i := range nodes {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			d, err := clash.Delay(ctx, nodes[i].Tag, testURL, 4000)
+			if err != nil {
+				nodes[i].Delay = -1
+				return
+			}
+			nodes[i].Delay = d
+		}(i)
+	}
+	wg.Wait()
+
+	m.mu.Lock()
+	if p := m.activeProfileLocked(); p != nil {
+		for i := range p.Nodes {
+			for _, n := range nodes {
+				if p.Nodes[i].Tag == n.Tag {
+					p.Nodes[i].Delay = n.Delay
+				}
+			}
+		}
+	}
+	list := append([]Profile(nil), m.profiles...)
+	m.mu.Unlock()
+	_ = m.store.SaveProfiles(list)
+	m.emitState()
+	return nodes
+}
+
+func (m *Manager) watch(cmd *exec.Cmd) {
+	err := cmd.Wait()
+	m.mu.Lock()
+	stopping := m.stopping
+	wasRunning := m.state.Running
+	m.cmd = nil
+	m.clash = nil
+	m.state.Running = false
+	m.state.Starting = false
+	m.state.StartedAt = 0
+	if !stopping && wasRunning {
+		m.state.LastError = "ядро завершилось неожиданно"
+	}
+	m.mu.Unlock()
+
+	if !stopping {
+		_ = SetSystemProxy("", 0, false)
+		m.mu.Lock()
+		m.state.SystemProxy = false
+		m.mu.Unlock()
+		if err != nil && !stopping {
+			m.addLog(LogEntry{Level: "error", Message: "ядро вышло: " + err.Error(), Time: time.Now().UnixMilli()})
+		}
+	}
+	m.emitState()
+}
+
+func (m *Manager) trafficLoop() {
+	m.mu.RLock()
+	clash := m.clash
+	m.mu.RUnlock()
+	if clash == nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.mu.Lock()
+	m.cancel = cancel
+	m.mu.Unlock()
+
+	ch, err := clash.Traffic(ctx)
+	if err != nil {
+		cancel()
+		return
+	}
+	for t := range ch {
+		if m.emit != nil {
+			m.emit("core:traffic", t)
+		}
+	}
+	cancel()
+}
+
+func (m *Manager) pump(r interface{ Read([]byte) (int, error) }) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 256*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		level := "info"
+		low := strings.ToLower(line)
+		switch {
+		case strings.Contains(low, "error"), strings.Contains(low, "fatal"), strings.Contains(low, "panic"):
+			level = "error"
+		case strings.Contains(low, "warn"):
+			level = "warn"
+		case strings.Contains(low, "debug"):
+			level = "debug"
+		}
+		m.addLog(LogEntry{Level: level, Message: line, Time: time.Now().UnixMilli()})
+	}
+}
+
+func (m *Manager) addLog(e LogEntry) {
+	m.mu.Lock()
+	m.logs = append(m.logs, e)
+	if len(m.logs) > maxLogs {
+		m.logs = m.logs[len(m.logs)-maxLogs:]
+	}
+	m.mu.Unlock()
+	if m.emit != nil {
+		m.emit("core:log", e)
+	}
+}
+
+func (m *Manager) fail(err error) {
+	m.mu.Lock()
+	m.state.Starting = false
+	m.state.Running = false
+	m.state.LastError = err.Error()
+	m.mu.Unlock()
+	m.emitState()
+	m.addLog(LogEntry{Level: "error", Message: err.Error(), Time: time.Now().UnixMilli()})
+}
+
+func (m *Manager) emitState() {
+	if m.emit == nil {
+		return
+	}
+	m.mu.RLock()
+	st := m.state
+	m.mu.RUnlock()
+	m.emit("core:state", st)
+}
+
+// AddLog appends a line to the shared log and notifies the UI.
+func (m *Manager) AddLog(level, message string) {
+	m.addLog(LogEntry{Level: level, Message: message, Time: time.Now().UnixMilli()})
+}
+
+// Emit forwards a named event to the UI.
+func (m *Manager) Emit(name string, data any) {
+	if m.emit != nil {
+		m.emit(name, data)
+	}
+}
+
+// Shutdown is called on app exit.
+func (m *Manager) Shutdown() {
+	_ = m.Stop()
+	_ = os.Remove(m.store.Path("config.json"))
+}
+
+func (m *Manager) DataDir() string { return m.store.Dir() }
+
+func (m *Manager) CorePath() string { return m.corePath }

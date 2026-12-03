@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=KARY
+Comment=Sing-box client
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/kary.exe %u
+Terminal=false
+Type=Application
+Icon=kary.exe
+Categories=Utility;
+StartupWMClass=kary.exe
+
+ 
