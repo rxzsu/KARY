@@ -95,7 +95,7 @@ function formatStack(n: any): string {
 
 <template>
   <section class="relative h-full overflow-y-auto">
-    <div class="mx-auto w-full max-w-[760px] px-8 py-6">
+    <div class="mx-auto w-full max-w-[760px] px-8 pt-6 pb-24">
       <div class="flex items-center justify-between">
         <div>
           <h1 class="text-[15px] font-semibold text-white/90">Серверы</h1>
