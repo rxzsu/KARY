@@ -461,7 +461,7 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 	}
 
 	latest := strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v")
-	if latest == "" || latest == AppVersion {
+	if latest == "" || !isNewerVersion(latest, AppVersion) {
 		return UpdateInfo{Available: false, Version: AppVersion}, nil
 	}
 
@@ -483,6 +483,39 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 		DownloadURL: dlURL,
 		Prerelease:  rel.Prerelease,
 	}, nil
+}
+
+// isNewerVersion compares versions like "2026.12.03" and "2026.12.03-beta.8".
+func isNewerVersion(latest, current string) bool {
+	if latest == current {
+		return false
+	}
+	parse := func(v string) (datePart string, isBeta bool, betaNum int) {
+		v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+		if idx := strings.Index(v, "-beta."); idx != -1 {
+			datePart = v[:idx]
+			isBeta = true
+			fmt.Sscanf(v[idx+6:], "%d", &betaNum)
+			return
+		}
+		if idx := strings.Index(v, "-"); idx != -1 {
+			datePart = v[:idx]
+			isBeta = true
+			return
+		}
+		return v, false, 0
+	}
+	lDate, lBeta, lNum := parse(latest)
+	cDate, cBeta, cNum := parse(current)
+	if lDate != cDate {
+		return lDate > cDate
+	}
+	if lBeta && cBeta {
+		return lNum > cNum
+	}
+	// If same date: beta.N is newer than base date only if user explicitly switched to beta,
+	// while base date without beta is considered older than beta.N.
+	return lBeta && !cBeta
 }
 
 // ApplyUpdate downloads the installer from downloadURL, launches it, and quits the app.
