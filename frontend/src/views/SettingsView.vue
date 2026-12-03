@@ -110,6 +110,12 @@ async function save() {
         >
           {{ saved }}
         </p>
+        <button
+          class="mt-2 w-full rounded-xl border border-line/80 py-2.5 text-[12px] text-muted transition-colors hover:border-brand/50 hover:text-white"
+          @click="store.startWelcome()"
+        >
+          Показать стартовый экран
+        </button>
       </div>
 
       <div class="mt-6 rounded-xl border border-line/80 bg-panel/40 p-4">
