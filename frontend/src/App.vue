@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import TitleBar from './components/TitleBar.vue'
 import WelcomeOverlay from './components/WelcomeOverlay.vue'
 import Sidebar from './components/Sidebar.vue'
@@ -19,7 +19,6 @@ const views = {
 }
 
 const current = computed(() => views[store.tab])
-const showWelcome = ref(false)
 
 onMounted(async () => {
   try {
@@ -31,13 +30,8 @@ onMounted(async () => {
     localStorage.setItem('kary.welcome.done', '1')
     return
   }
-  showWelcome.value = true
+  store.startWelcome()
 })
-
-function finishWelcome() {
-  localStorage.setItem('kary.welcome.done', '1')
-  showWelcome.value = false
-}
 </script>
 
 <template>
@@ -53,7 +47,7 @@ function finishWelcome() {
     </div>
 
     <Transition name="fade">
-      <WelcomeOverlay v-if="showWelcome" @done="finishWelcome" />
+      <WelcomeOverlay v-if="store.welcome" @done="store.finishWelcome" />
     </Transition>
   </div>
 </template>

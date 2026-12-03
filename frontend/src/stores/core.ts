@@ -47,6 +47,7 @@ export const useCore = defineStore('core', () => {
   const error = ref('')
   const info = ref<Record<string, string | undefined>>({})
   const configStale = ref(false)
+  const welcome = ref(false)
 
   const running = computed(() => state.value.running)
   const connecting = computed(() => state.value.starting)
@@ -112,6 +113,15 @@ export const useCore = defineStore('core', () => {
       busy.value = false
       state.value = await CoreService.GetState()
     }
+  }
+
+  function startWelcome() {
+    welcome.value = true
+  }
+
+  function finishWelcome() {
+    localStorage.setItem('kary.welcome.done', '1')
+    welcome.value = false
   }
 
   async function reconnect() {
@@ -202,6 +212,7 @@ export const useCore = defineStore('core', () => {
     error,
     info,
     configStale,
+    welcome,
     running,
     connecting,
     nodes,
@@ -210,6 +221,8 @@ export const useCore = defineStore('core', () => {
     refreshAll,
     toggle,
     reconnect,
+    startWelcome,
+    finishWelcome,
     selectNode,
     pingAll,
     importSubscription,
