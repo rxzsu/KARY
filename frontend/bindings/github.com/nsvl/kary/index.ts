@@ -6,6 +6,7 @@ export {
     CoreService
 };
 
-export type {
-    IPInfo
+export {
+    IPInfo,
+    UpdateInfo
 } from "./models.js";
