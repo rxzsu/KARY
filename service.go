@@ -305,7 +305,8 @@ func (s *CoreService) WindowClose() {
 // AppInfo returns static metadata for the about screen.
 func (s *CoreService) AppInfo() map[string]string {
 	return map[string]string{
-		"version":     AppVersion,
+		"version":      AppVersion,
+		"buildVersion": BuildVersion,
 		"core":        coreVersion,
 		"dataDir":     s.mgr.DataDir(),
 		"corePath":    s.mgr.CorePath(),

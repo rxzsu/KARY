@@ -44,9 +44,13 @@ jobs:
         run: |
           $today = Get-Date -Format 'yyyy.MM.dd'
           $ver = "$today-beta.${{ github.run_number }}"
+          $build = "build_version-${{ github.run_number }}"
           echo "today=$today" >> $env:GITHUB_OUTPUT
           echo "ver=$ver" >> $env:GITHUB_OUTPUT
-          (Get-Content main.go) -replace 'const AppVersion = ".*"', "const AppVersion = `"$ver`"" | Set-Content main.go
+          $c = Get-Content main.go -Raw
+          $c = $c -replace 'AppVersion\s*=\s*".*"', "AppVersion   = `"$ver`""
+          $c = $c -replace 'BuildVersion\s*=\s*".*"', "BuildVersion = `"$build`""
+          Set-Content main.go $c
 
       - name: Build KARY
         run: wails3 build
