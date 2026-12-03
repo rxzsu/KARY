@@ -261,7 +261,11 @@ async function save() {
         <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[12.5px]">
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-white/50">Версия</span>
-            <span class="text-white/90">{{ store.info.appVersion || '2026.12.03' }}</span>
+            <span class="text-white/90">{{ store.info.version || '2026.12.03' }}</span>
+          </div>
+          <div class="flex items-center justify-between px-4 py-3">
+            <span class="text-white/50">Билд</span>
+            <span class="text-white/75">{{ store.info.buildVersion || 'dev' }}</span>
           </div>
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-white/50">Ядро</span>

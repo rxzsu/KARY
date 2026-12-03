@@ -13,7 +13,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const AppVersion = "2026.12.03"
+var (
+	AppVersion   = "2026.12.03"
+	BuildVersion = "dev"
+)
 
 var coreVersion = assets.CoreVersion
 
