@@ -38,6 +38,16 @@ jobs:
       - name: Install Wails v3 CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
+      - name: Set date and version
+        id: date
+        shell: pwsh
+        run: |
+          $today = Get-Date -Format 'yyyy.MM.dd'
+          $ver = "$today-beta.${{ github.run_number }}"
+          echo "today=$today" >> $env:GITHUB_OUTPUT
+          echo "ver=$ver" >> $env:GITHUB_OUTPUT
+          (Get-Content main.go) -replace 'const AppVersion = ".*"', "const AppVersion = `"$ver`"" | Set-Content main.go
+
       - name: Build KARY
         run: wails3 build
 
@@ -51,19 +61,14 @@ jobs:
         shell: pwsh
         run: |
           wails3 generate syso -arch amd64 -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out cmd/installer/installer_windows_amd64.syso
-          go build -trimpath -ldflags="-w -s -H windowsgui" -o bin/KARY-Setup.exe ./cmd/installer
+          go build -trimpath -ldflags="-w -s -H windowsgui -X main.InstallerVersion=${{ steps.date.outputs.ver }}" -o bin/KARY-Setup.exe ./cmd/installer
           Remove-Item cmd/installer/installer_windows_amd64.syso -ErrorAction SilentlyContinue
-
-      - name: Set date
-        id: date
-        shell: pwsh
-        run: echo "today=$(Get-Date -Format 'yyyy.MM.dd')" >> $env:GITHUB_OUTPUT
 
       - name: Publish Pre-release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ steps.date.outputs.today }}-beta.${{ github.run_number }}
-          name: KARY ${{ steps.date.outputs.today }}-beta.${{ github.run_number }}
+          tag_name: v${{ steps.date.outputs.ver }}
+          name: KARY ${{ steps.date.outputs.ver }}
           prerelease: true
           generate_release_notes: true
           files: |

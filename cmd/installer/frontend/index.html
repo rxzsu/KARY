@@ -127,7 +127,7 @@
     <header class="drag">
       <div style="display:flex; align-items:center; gap:8px;">
         <span class="brand">KARY</span>
-        <span style="font-size:10px; padding:2px 7px; border-radius:999px; background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.55);">Setup</span>
+        <span id="ver-badge" style="font-size:10px; padding:2px 7px; border-radius:999px; background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.55);">Setup</span>
       </div>
       <button class="close no-drag" onclick="closeApp()">✕</button>
     </header>
@@ -212,6 +212,7 @@
         const res = await fetch('/api/default-dir');
         const data = await res.json();
         if (data.dir) document.getElementById('dir').value = data.dir;
+        if (data.version) document.getElementById('ver-badge').textContent = 'v' + data.version;
       } catch {}
     });
     let done = false;

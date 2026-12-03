@@ -158,14 +158,6 @@ async function save() {
               />
             </button>
           </div>
-          <button
-            class="flex w-full items-center justify-between px-4 py-3.5 text-left text-[13px] font-medium text-white/90 transition hover:bg-white/[0.04] disabled:opacity-50"
-            :disabled="checkingUpdate"
-            @click="checkUpdatesNow"
-          >
-            <span>{{ checkingUpdate ? 'Проверка обновлений…' : 'Проверить обновления' }}</span>
-            <span class="text-[11.5px] text-white/45">{{ updateStatus || '›' }}</span>
-          </button>
         </div>
       </div>
 
@@ -229,14 +221,6 @@ async function save() {
               </button>
             </div>
           </div>
-          <button
-            class="flex w-full items-center justify-between px-4 py-3.5 text-left text-[13px] font-medium text-white/90 transition hover:bg-white/[0.04] disabled:opacity-50"
-            :disabled="checkingUpdate"
-            @click="checkUpdatesNow"
-          >
-            <span>{{ checkingUpdate ? 'Проверка обновлений…' : 'Проверить обновления' }}</span>
-            <span class="text-[11.5px] text-white/45">{{ updateStatus || '›' }}</span>
-          </button>
         </div>
       </div>
 
@@ -287,14 +271,6 @@ async function save() {
             <span class="text-white/50">Данные</span>
             <span class="truncate text-white/70">{{ store.info.dataDir }}</span>
           </div>
-          <button
-            class="flex w-full items-center justify-between px-4 py-3.5 text-left text-[13px] font-medium text-white/90 transition hover:bg-white/[0.04] disabled:opacity-50"
-            :disabled="checkingUpdate"
-            @click="checkUpdatesNow"
-          >
-            <span>{{ checkingUpdate ? 'Проверка обновлений…' : 'Проверить обновления' }}</span>
-            <span class="text-[11.5px] text-white/45">{{ updateStatus || '›' }}</span>
-          </button>
         </div>
       </div>
     </div>
