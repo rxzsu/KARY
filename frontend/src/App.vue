@@ -143,25 +143,28 @@ onMounted(async () => {
     <Transition name="fade">
       <div
         v-if="updateInfo"
-        class="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-md"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-6 backdrop-blur-lg"
         @click.self="!updating && (updateInfo = null)"
       >
-        <div class="w-full max-w-[420px] rounded-[26px] border border-white/12 bg-[#0c0c10]/95 p-5 shadow-2xl backdrop-blur-2xl">
+        <div class="w-full max-w-[420px] rounded-[28px] border border-white/[0.14] bg-gradient-to-b from-[#14141b]/95 to-[#09090d]/95 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.05] backdrop-blur-2xl">
           <div class="flex items-start justify-between gap-3">
-            <div>
-              <span
-                class="rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
-                :class="
-                  updateInfo.prerelease
-                    ? 'bg-amber-400/15 text-amber-300'
-                    : 'bg-emerald-400/15 text-emerald-300'
-                "
-              >
-                {{ updateInfo.prerelease ? 'Бета-версия' : 'Доступно обновление' }}
-              </span>
-              <h3 class="mt-2 text-[17px] font-semibold tracking-tight text-white">
-                KARY {{ updateInfo.version }}
-              </h3>
+            <div class="flex items-center gap-3.5">
+              <img src="/logo.png" alt="KARY" class="h-11 w-11 rounded-2xl shadow-lg ring-1 ring-white/15" />
+              <div>
+                <span
+                  class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                  :class="
+                    updateInfo.prerelease
+                      ? 'bg-amber-400/15 text-amber-300'
+                      : 'bg-emerald-400/15 text-emerald-300'
+                  "
+                >
+                  {{ updateInfo.prerelease ? 'Бета-версия' : 'Новое обновление' }}
+                </span>
+                <h3 class="mt-1.5 text-[16px] font-semibold tracking-tight text-white">
+                  KARY {{ updateInfo.version }}
+                </h3>
+              </div>
             </div>
             <button
               v-if="!updating"
@@ -174,14 +177,14 @@ onMounted(async () => {
 
           <div
             v-if="updateInfo.notes"
-            class="mt-3 max-h-44 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-[12px] leading-relaxed text-white/75"
+            class="mt-4 max-h-44 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-white/[0.08] bg-black/35 p-3.5 text-[12px] leading-relaxed text-white/75"
           >
             {{ updateInfo.notes }}
           </div>
 
           <p v-if="updateErr" class="mt-2.5 text-[11.5px] text-rose-400">{{ updateErr }}</p>
 
-          <div class="mt-4 flex items-center gap-2.5">
+          <div class="mt-5 flex items-center gap-2.5">
             <button
               v-if="!updating"
               class="flex-1 rounded-full border border-white/12 py-2.5 text-[12.5px] font-medium text-white/70 transition hover:bg-white/[0.06] hover:text-white"
@@ -190,7 +193,7 @@ onMounted(async () => {
               Позже
             </button>
             <button
-              class="flex-1 rounded-full bg-white py-2.5 text-[12.5px] font-semibold text-[#050506] transition hover:bg-white/90 disabled:opacity-50"
+              class="flex-1 rounded-full bg-white py-2.5 text-[12.5px] font-semibold text-[#050506] shadow-[0_6px_20px_rgba(255,255,255,0.14)] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-50"
               :disabled="updating"
               @click="installUpdate"
             >
