@@ -18,6 +18,26 @@ const isTray = window.location.hash === '#/tray'
 const updateInfo = ref<UpdateInfo | null>(null)
 const updating = ref(false)
 const updateErr = ref('')
+const ctxMenu = ref<{ x: number; y: number } | null>(null)
+
+function onContextMenu(e: MouseEvent) {
+  e.preventDefault()
+  const w = 190
+  const h = 170
+  const x = Math.min(e.clientX, window.innerWidth - w - 8)
+  const y = Math.min(e.clientY, window.innerHeight - h - 8)
+  ctxMenu.value = { x: Math.max(8, x), y: Math.max(8, y) }
+}
+
+function closeCtx() {
+  ctxMenu.value = null
+}
+
+function copySelection() {
+  const sel = window.getSelection()?.toString()
+  if (sel) void navigator.clipboard.writeText(sel)
+  closeCtx()
+}
 
 async function installUpdate() {
   if (!updateInfo.value?.downloadUrl || updating.value) return
@@ -65,31 +85,59 @@ onMounted(async () => {
 
 <template>
   <TrayView v-if="isTray" />
-  <div v-else class="relative flex h-screen flex-col overflow-hidden bg-base text-[13px]">
+  <div
+    v-else
+    class="relative flex h-screen flex-col overflow-hidden bg-base text-[13px]"
+    @contextmenu="onContextMenu"
+    @click="closeCtx"
+  >
     <TitleBar />
     <div class="flex min-h-0 flex-1">
-      <Sidebar v-if="showSidebar" />
       <main class="relative min-w-0 flex-1">
-        <button
-          v-if="store.tab === 'home'"
-          class="absolute left-3 top-3 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 backdrop-blur-xl transition hover:border-white/25 hover:text-white"
-          :title="showSidebar ? 'Скрыть меню' : 'Показать меню'"
-          @click="showSidebar = !showSidebar"
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-            <rect x="2" y="2.5" width="12" height="11" rx="2.5" stroke="currentColor" stroke-width="1.2" />
-            <path d="M6 2.5v11" stroke="currentColor" stroke-width="1.2" />
-          </svg>
-        </button>
         <Transition name="fade" mode="out-in">
           <component :is="current" :key="store.tab" />
         </Transition>
       </main>
     </div>
+    <Sidebar />
 
     <Transition name="welcome-exit">
       <WelcomeOverlay v-if="store.welcome" @done="store.finishWelcome" />
     </Transition>
+
+    <!-- Кастомное контекстное меню -->
+    <div
+      v-if="ctxMenu"
+      class="fixed z-[100] w-44 rounded-2xl border border-white/[0.14] bg-white/[0.06] p-1.5 text-[12px] text-white/90 shadow-[0_16px_48px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.15)] backdrop-blur-3xl backdrop-saturate-150"
+      :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
+      @click.stop
+    >
+      <button
+        class="flex w-full items-center rounded-xl px-3 py-1.5 text-left transition hover:bg-white/[0.08]"
+        @click="copySelection"
+      >
+        Копировать
+      </button>
+      <div class="my-1 border-t border-white/[0.07]" />
+      <button
+        class="flex w-full items-center rounded-xl px-3 py-1.5 text-left transition hover:bg-white/[0.08]"
+        @click="store.tab = 'home'; closeCtx()"
+      >
+        Главная
+      </button>
+      <button
+        class="flex w-full items-center rounded-xl px-3 py-1.5 text-left transition hover:bg-white/[0.08]"
+        @click="store.tab = 'servers'; closeCtx()"
+      >
+        Серверы
+      </button>
+      <button
+        class="flex w-full items-center rounded-xl px-3 py-1.5 text-left transition hover:bg-white/[0.08]"
+        @click="store.tab = 'settings'; closeCtx()"
+      >
+        Настройки
+      </button>
+    </div>
 
     <!-- Модалка новой версии -->
     <Transition name="fade">

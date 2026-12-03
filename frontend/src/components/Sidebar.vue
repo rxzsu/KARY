@@ -12,24 +12,22 @@ const items: { id: Tab; label: string; path: string }[] = [
 </script>
 
 <template>
-  <aside class="w-[196px] shrink-0 border-r border-line/70 bg-panel/40 flex flex-col py-3 px-2.5">
-    <nav class="flex flex-col gap-0.5">
-      <button
-        v-for="item in items"
-        :key="item.id"
-        class="group relative flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13px] transition-colors"
-        :class="store.tab === item.id ? 'text-white bg-white/[0.07]' : 'text-muted hover:text-white/90 hover:bg-white/[0.04]'"
-        @click="store.tab = item.id"
-      >
-        <span
-          v-if="store.tab === item.id"
-          class="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-r brand-gradient"
-        />
-        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" class="shrink-0">
-          <path :d="item.path" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" />
-        </svg>
-        {{ item.label }}
-      </button>
-    </nav>
-  </aside>
+  <nav class="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/[0.04] p-1 backdrop-blur-xl">
+    <button
+      v-for="item in items"
+      :key="item.id"
+      class="flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-medium transition-all duration-200 active:scale-95"
+      :class="
+        store.tab === item.id
+          ? 'bg-white text-[#050506] shadow-sm'
+          : 'text-white/60 hover:bg-white/[0.07] hover:text-white'
+      "
+      @click="store.tab = item.id"
+    >
+      <svg width="15" height="15" viewBox="0 0 20 20" fill="none" class="shrink-0">
+        <path :d="item.path" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+      </svg>
+      <span>{{ item.label }}</span>
+    </button>
+  </nav>
 </template>
