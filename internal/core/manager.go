@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +49,8 @@ func NewManager(store *Store, corePath string, emit func(string, any)) *Manager 
 
 // Load restores persisted settings and profiles.
 func (m *Manager) Load() error {
+	// Clear any stale system proxy left behind by a crash or sudden power-off.
+	_ = applySystemProxy("", 0, false)
 	set, err := m.store.LoadSettings()
 	if err != nil {
 		return err
@@ -231,6 +235,12 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	}
 	m.settings.SystemProxy = patch.SystemProxy
 	m.settings.LaunchAtLogin = patch.LaunchAtLogin
+	if patch.PingMethod != "" {
+		m.settings.PingMethod = patch.PingMethod
+	}
+	if patch.PingDisplay != "" {
+		m.settings.PingDisplay = patch.PingDisplay
+	}
 	set := m.settings
 	running := m.state.Running
 	m.mu.Unlock()
@@ -476,15 +486,21 @@ func (m *Manager) PingAll(testURL string) []Node {
 	p := m.activeProfileLocked()
 	clash := m.clash
 	running := m.state.Running
+	method := m.settings.PingMethod
 	var nodes []Node
 	if p != nil {
 		nodes = append([]Node(nil), p.Nodes...)
 	}
 	m.mu.Unlock()
 
-	if !running || clash == nil {
+	if len(nodes) == 0 {
 		return nodes
 	}
+	if method == "" {
+		method = "proxy_get"
+	}
+	useTCP := method == "tcp" || ((method == "proxy_get" || method == "proxy_head") && (!running || clash == nil))
+	useICMP := method == "icmp"
 	if testURL == "" {
 		testURL = "https://www.gstatic.com/generate_204"
 	}
@@ -497,14 +513,23 @@ func (m *Manager) PingAll(testURL string) []Node {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			d, err := clash.Delay(ctx, nodes[i].Tag, testURL, 4000)
-			if err != nil {
-				nodes[i].Delay = -1
-				return
+
+			host, port := nodeEndpoint(nodes[i])
+			switch {
+			case useICMP:
+				nodes[i].Delay = icmpPing(host)
+			case useTCP:
+				nodes[i].Delay = tcpPing(host, port)
+			default:
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				d, err := clash.Delay(ctx, nodes[i].Tag, testURL, 4000)
+				if err != nil {
+					nodes[i].Delay = -1
+				} else {
+					nodes[i].Delay = d
+				}
 			}
-			nodes[i].Delay = d
 		}(i)
 	}
 	wg.Wait()
@@ -523,6 +548,60 @@ func (m *Manager) PingAll(testURL string) []Node {
 	// Delays are in-memory only; writing profiles here would just churn the file.
 	m.emitState()
 	return nodes
+}
+
+func nodeEndpoint(n Node) (string, int) {
+	host, port := n.Host, n.Port
+	if host == "" && n.Outbound != nil {
+		if s, ok := n.Outbound["server"].(string); ok {
+			host = s
+		}
+	}
+	if port <= 0 && n.Outbound != nil {
+		switch v := n.Outbound["server_port"].(type) {
+		case int:
+			port = v
+		case float64:
+			port = int(v)
+		}
+	}
+	return host, port
+}
+
+func tcpPing(host string, port int) int {
+	if host == "" || port <= 0 {
+		return -1
+	}
+	start := time.Now()
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), 3*time.Second)
+	if err != nil {
+		return -1
+	}
+	_ = conn.Close()
+	ms := int(time.Since(start).Milliseconds())
+	if ms < 1 {
+		ms = 1
+	}
+	return ms
+}
+
+func icmpPing(host string) int {
+	if host == "" {
+		return -1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	start := time.Now()
+	cmd := exec.CommandContext(ctx, "ping", "-n", "1", "-w", "2000", host)
+	hideWindow(cmd)
+	if err := cmd.Run(); err != nil {
+		return -1
+	}
+	ms := int(time.Since(start).Milliseconds())
+	if ms < 1 {
+		ms = 1
+	}
+	return ms
 }
 
 func (m *Manager) watch(cmd *exec.Cmd) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,10 +19,29 @@ import (
 
 // CoreService is the bridge exposed to the frontend.
 type CoreService struct {
-	mgr *core.Manager
+	mgr     *core.Manager
+	app     *application.App
+	mainWin *application.WebviewWindow
+	trayWin *application.WebviewWindow
 
 	autoMu     sync.Mutex
 	autoCancel context.CancelFunc
+}
+
+func (s *CoreService) ShowMainWindow() {
+	if s.trayWin != nil {
+		s.trayWin.Hide()
+	}
+	if s.mainWin != nil {
+		s.mainWin.Show()
+		s.mainWin.Focus()
+	}
+}
+
+func (s *CoreService) QuitApp() {
+	if s.app != nil {
+		s.app.Quit()
+	}
 }
 
 func NewCoreService(mgr *core.Manager) *CoreService {
@@ -99,7 +119,18 @@ func (s *CoreService) SaveSettings(patch core.Settings) (core.Settings, error) {
 
 func (s *CoreService) GetProfiles() []core.Profile { return s.mgr.Profiles() }
 
-func (s *CoreService) GetActiveProfile() *core.Profile { return s.mgr.ActiveProfile() }
+func (s *CoreService) GetActiveProfile() *core.Profile {
+	p := s.mgr.ActiveProfile()
+	if p == nil {
+		return nil
+	}
+	for i := range p.Nodes {
+		if p.Nodes[i].Country == "" && p.Nodes[i].Host != "" {
+			p.Nodes[i].Country = core.LookupCountry(p.Nodes[i].Host)
+		}
+	}
+	return p
+}
 
 func (s *CoreService) GetLogs() []core.LogEntry { return s.mgr.Logs() }
 
@@ -313,4 +344,97 @@ func newID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+type IPInfo struct {
+	IP          string `json:"ip"`
+	Country     string `json:"country"`
+	CountryCode string `json:"countryCode"`
+	City        string `json:"city"`
+	ISP         string `json:"isp"`
+}
+
+func (s *CoreService) proxyHTTPClient(timeout time.Duration) *http.Client {
+	st := s.mgr.State()
+	tr := &http.Transport{}
+	if st.Running && st.MixedPort > 0 {
+		if u, err := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", st.MixedPort)); err == nil {
+			tr.Proxy = http.ProxyURL(u)
+		}
+	}
+	return &http.Client{Timeout: timeout, Transport: tr}
+}
+
+// CheckIP fetches the current public IP and location (through the VPN when running).
+func (s *CoreService) CheckIP() (IPInfo, error) {
+	client := s.proxyHTTPClient(8 * time.Second)
+	resp, err := client.Get("http://ip-api.com/json/?fields=status,message,query,countryCode,country,city,isp")
+	if err != nil {
+		return IPInfo{}, err
+	}
+	defer resp.Body.Close()
+	var res struct {
+		Status      string `json:"status"`
+		Message     string `json:"message"`
+		Query       string `json:"query"`
+		CountryCode string `json:"countryCode"`
+		Country     string `json:"country"`
+		City        string `json:"city"`
+		ISP         string `json:"isp"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return IPInfo{}, err
+	}
+	if res.Status != "success" {
+		return IPInfo{}, fmt.Errorf("ip-api: %s", res.Message)
+	}
+	return IPInfo{
+		IP:          res.Query,
+		Country:     res.Country,
+		CountryCode: res.CountryCode,
+		City:        res.City,
+		ISP:         res.ISP,
+	}, nil
+}
+
+// SpeedTest downloads a test payload (through the VPN when running), emits live Mbps progress, and returns final Mbps.
+func (s *CoreService) SpeedTest() (float64, error) {
+	client := s.proxyHTTPClient(12 * time.Second)
+	start := time.Now()
+	resp, err := client.Get("https://speed.cloudflare.com/__down?bytes=20000000")
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+
+	buf := make([]byte, 64*1024)
+	var total int64
+	lastEmit := time.Now()
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			total += int64(n)
+			if time.Since(lastEmit) >= 120*time.Millisecond {
+				sec := time.Since(start).Seconds()
+				if sec > 0 {
+					mbps := (float64(total) * 8) / (sec * 1_000_000)
+					s.mgr.Emit("core:speedtest", mbps)
+				}
+				lastEmit = time.Now()
+			}
+		}
+		if readErr == io.EOF || time.Since(start) >= 6*time.Second {
+			break
+		}
+		if readErr != nil {
+			return 0, readErr
+		}
+	}
+	sec := time.Since(start).Seconds()
+	if sec <= 0 {
+		sec = 0.001
+	}
+	mbps := (float64(total) * 8) / (sec * 1_000_000)
+	s.mgr.Emit("core:speedtest", mbps)
+	return mbps, nil
 }

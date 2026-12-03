@@ -37,6 +37,7 @@ export interface Node {
      * since a measurement from a previous run is stale.
      */
     "delay": number;
+    "country"?: string;
 }
 
 /**
@@ -97,6 +98,16 @@ export interface Settings {
     "clashSecret": string;
     "systemProxy": boolean;
     "launchAtLogin": boolean;
+
+    /**
+     * proxy_get, proxy_head, tcp, icmp
+     */
+    "pingMethod": string;
+
+    /**
+     * dot, ms, both
+     */
+    "pingDisplay": string;
 }
 
 /**

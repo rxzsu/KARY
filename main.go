@@ -4,7 +4,9 @@ import (
 	"embed"
 	"log"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	"github.com/nsvl/kary/internal/assets"
 	"github.com/nsvl/kary/internal/core"
@@ -18,7 +20,13 @@ var coreVersion = assets.CoreVersion
 //go:embed all:frontend/dist
 var embeddedFS embed.FS
 
+//go:embed build/windows/icon.ico
+var trayIcon []byte
+
 func main() {
+	defer func() {
+		_ = core.SetSystemProxy("", 0, false)
+	}()
 	configDir, err := os.UserConfigDir()
 	if err != nil {
 		log.Fatal(err)
@@ -39,6 +47,13 @@ func main() {
 	}
 
 	mgr := core.NewManager(store, corePath, emit)
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		_ = mgr.Stop()
+		os.Exit(0)
+	}()
 	if err := mgr.Load(); err != nil {
 		log.Printf("настройки не загрузились: %v", err)
 	}
@@ -63,7 +78,7 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	mainWin := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "KARY",
 		Width:            1120,
 		Height:           740,
@@ -74,9 +89,36 @@ func main() {
 		InitialPosition:  application.WindowCentered,
 		URL:              "/",
 		Windows: application.WindowsWindow{
-			Theme:       application.Dark,
-			DisableIcon: true,
+			Theme: application.Dark,
 		},
+	})
+	svc.app = app
+	svc.mainWin = mainWin
+
+	menu := app.NewMenu()
+	menu.Add("Подключить / Отключить").OnClick(func(_ *application.Context) {
+		if mgr.State().Running {
+			_ = mgr.Stop()
+		} else {
+			_ = mgr.Start()
+		}
+	})
+	menu.Add("Показать окно").OnClick(func(_ *application.Context) {
+		mainWin.Show()
+		mainWin.Focus()
+	})
+	menu.AddSeparator()
+	menu.Add("Выход").OnClick(func(_ *application.Context) {
+		app.Quit()
+	})
+
+	tray := app.SystemTray.New()
+	tray.SetIcon(trayIcon)
+	tray.SetTooltip("KARY")
+	tray.SetMenu(menu)
+	tray.OnClick(func() {
+		mainWin.Show()
+		mainWin.Focus()
 	})
 
 	if err := app.Run(); err != nil {

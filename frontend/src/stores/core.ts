@@ -37,6 +37,8 @@ export const useCore = defineStore('core', () => {
     clashSecret: '',
     systemProxy: true,
     launchAtLogin: false,
+    pingMethod: 'proxy_get',
+    pingDisplay: 'ms',
   })
   const profiles = ref<Profile[]>([])
   const activeProfile = ref<Profile | null>(null)
@@ -152,8 +154,12 @@ export const useCore = defineStore('core', () => {
   async function pingAll() {
     busy.value = true
     try {
-      await CoreService.PingNodes()
-      activeProfile.value = await CoreService.GetActiveProfile()
+      const updated = await CoreService.PingNodes()
+      if (updated?.length && activeProfile.value) {
+        activeProfile.value = { ...activeProfile.value, nodes: updated }
+      } else {
+        activeProfile.value = await CoreService.GetActiveProfile()
+      }
       profiles.value = (await CoreService.GetProfiles()) ?? []
     } finally {
       busy.value = false

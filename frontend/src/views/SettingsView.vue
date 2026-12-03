@@ -6,6 +6,8 @@ const store = useCore()
 const mixedPort = ref(store.settings.mixedPort)
 const sysProxy = ref(store.settings.systemProxy)
 const autostart = ref(store.settings.launchAtLogin)
+const pingMethod = ref((store.settings as any).pingMethod || 'proxy_get')
+const pingDisplay = ref((store.settings as any).pingDisplay || 'ms')
 const saved = ref('')
 const failed = ref(false)
 
@@ -15,6 +17,8 @@ watch(
     mixedPort.value = s.mixedPort
     sysProxy.value = s.systemProxy
     autostart.value = s.launchAtLogin
+    pingMethod.value = (s as any).pingMethod || 'proxy_get'
+    pingDisplay.value = (s as any).pingDisplay || 'ms'
   },
   { deep: true },
 )
@@ -27,113 +31,176 @@ async function save() {
       mixedPort: Number(mixedPort.value) || 2080,
       systemProxy: sysProxy.value,
       launchAtLogin: autostart.value,
-    })
-    saved.value = 'сохранено'
+      pingMethod: pingMethod.value,
+      pingDisplay: pingDisplay.value,
+    } as any)
+    saved.value = 'Сохранено'
   } catch (e: any) {
     failed.value = true
     saved.value = String(e?.message ?? e)
   }
   setTimeout(() => (saved.value = ''), 3000)
 }
-
 </script>
 
 <template>
   <section class="h-full overflow-y-auto">
-    <div class="mx-auto w-full max-w-[620px] px-8 py-6">
-      <h1 class="text-[15px] font-semibold text-white/90">Настройки</h1>
-      <p class="mt-0.5 text-[12px] text-muted">порт, системный прокси и данные приложения</p>
+    <div class="mx-auto w-full max-w-[680px] px-8 py-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-[17px] font-semibold tracking-tight text-white/95">Настройки</h1>
+          <p class="mt-0.5 text-[12px] text-white/45">сеть, пинг и параметры приложения</p>
+        </div>
+        <button
+          class="rounded-full bg-white px-4 py-1.5 text-[12px] font-semibold text-[#050506] transition hover:bg-white/90 active:scale-[0.97]"
+          @click="save"
+        >
+          Сохранить
+        </button>
+      </div>
 
-      <div class="mt-5 space-y-3">
-        <div class="rounded-xl border border-line/80 bg-panel/50 p-4">
-          <div class="flex items-center justify-between gap-4">
+      <p
+        v-if="saved"
+        class="mt-3 text-right text-[11.5px]"
+        :class="failed ? 'text-red-400' : 'text-emerald-400'"
+      >
+        {{ saved }}
+      </p>
+
+      <!-- Сеть -->
+      <div class="mt-6">
+        <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Сеть</div>
+        <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
-              <div class="text-[13px] text-white/90">Системный прокси</div>
-              <div class="mt-0.5 text-[11.5px] text-muted">прописывать 127.0.0.1:{{ mixedPort }} при подключении</div>
+              <div class="text-[13px] font-medium text-white/90">Системный прокси</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">прописывать 127.0.0.1:{{ mixedPort }} при подключении</div>
             </div>
             <button
-              class="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-              :class="sysProxy ? 'brand-gradient' : 'bg-white/10'"
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="sysProxy ? 'bg-emerald-500' : 'bg-white/15'"
               @click="sysProxy = !sysProxy"
             >
               <span
-                class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all"
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
                 :class="sysProxy ? 'left-[22px]' : 'left-0.5'"
               />
             </button>
           </div>
-        </div>
 
-        <div class="rounded-xl border border-line/80 bg-panel/50 p-4">
-          <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
-              <div class="text-[13px] text-white/90">Mixed-порт</div>
-              <div class="mt-0.5 text-[11.5px] text-muted">SOCKS5 + HTTP на одном порту</div>
+              <div class="text-[13px] font-medium text-white/90">Mixed-порт</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">SOCKS5 + HTTP на одном порту</div>
             </div>
             <input
               v-model.number="mixedPort"
               type="number"
-              class="w-24 rounded-lg border border-line bg-base/60 px-3 py-1.5 text-right text-[13px] tabular-nums text-white/90 outline-none focus:border-brand/60"
+              class="w-24 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-right text-[13px] tabular-nums text-white/90 outline-none focus:border-white/30"
             />
           </div>
-        </div>
 
-        <div class="rounded-xl border border-line/80 bg-panel/50 p-4">
-          <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
-              <div class="text-[13px] text-white/90">Автозапуск с системой</div>
-              <div class="mt-0.5 text-[11.5px] text-muted">запускать KARY при входе в Windows</div>
+              <div class="text-[13px] font-medium text-white/90">Автозапуск с системой</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">запускать KARY при входе в Windows</div>
             </div>
             <button
-              class="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-              :class="autostart ? 'brand-gradient' : 'bg-white/10'"
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="autostart ? 'bg-emerald-500' : 'bg-white/15'"
               @click="autostart = !autostart"
             >
               <span
-                class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all"
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
                 :class="autostart ? 'left-[22px]' : 'left-0.5'"
               />
             </button>
           </div>
         </div>
-
-        <button
-          class="brand-gradient w-full rounded-xl py-2.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90"
-          @click="save"
-        >
-          Сохранить
-        </button>
-        <p
-          v-if="saved"
-          class="text-center text-[11.5px]"
-          :class="failed ? 'text-red-400' : 'text-emerald-400'"
-        >
-          {{ saved }}
-        </p>
-        <button
-          class="mt-2 w-full rounded-xl border border-line/80 py-2.5 text-[12px] text-muted transition-colors hover:border-brand/50 hover:text-white"
-          @click="store.startWelcome()"
-        >
-          Показать стартовый экран
-        </button>
       </div>
 
-      <div class="mt-6 rounded-xl border border-line/80 bg-panel/40 p-4">
-        <div class="text-[10px] uppercase tracking-[0.16em] text-muted/70">о приложении</div>
-        <dl class="mt-2 space-y-1.5 text-[11.5px]">
-          <div class="flex justify-between gap-4">
-            <dt class="text-muted">версия</dt>
-            <dd class="text-white/70">{{ store.info.version || '0.1.0' }}</dd>
+      <!-- Пинг -->
+      <div class="mt-5">
+        <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Пинг</div>
+        <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Метод проверки</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">TCP и ICMP работают при выключенном VPN</div>
+            </div>
+            <div class="flex items-center gap-1 rounded-xl bg-black/40 p-1">
+              <button
+                v-for="m in [
+                  { id: 'proxy_get', label: 'GET' },
+                  { id: 'proxy_head', label: 'HEAD' },
+                  { id: 'tcp', label: 'TCP' },
+                  { id: 'icmp', label: 'ICMP' },
+                ]"
+                :key="m.id"
+                class="rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition"
+                :class="pingMethod === m.id ? 'bg-white text-[#050506]' : 'text-white/60 hover:text-white'"
+                @click="pingMethod = m.id"
+              >
+                {{ m.label }}
+              </button>
+            </div>
           </div>
-          <div class="flex justify-between gap-4">
-            <dt class="text-muted">ядро</dt>
-            <dd class="text-white/70">sing-box {{ store.state.coreVersion }}</dd>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Отображение в списке</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">вид задержки возле серверов</div>
+            </div>
+            <div class="flex items-center gap-1 rounded-xl bg-black/40 p-1">
+              <button
+                v-for="d in [
+                  { id: 'dot', label: 'Значок' },
+                  { id: 'ms', label: 'Время' },
+                  { id: 'both', label: 'Оба' },
+                ]"
+                :key="d.id"
+                class="rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition"
+                :class="pingDisplay === d.id ? 'bg-white text-[#050506]' : 'text-white/60 hover:text-white'"
+                @click="pingDisplay = d.id"
+              >
+                {{ d.label }}
+              </button>
+            </div>
           </div>
-          <div class="flex justify-between gap-4">
-            <dt class="shrink-0 text-muted">данные</dt>
-            <dd class="truncate text-right text-white/70">{{ store.info.dataDir }}</dd>
+        </div>
+      </div>
+
+      <!-- Другое -->
+      <div class="mt-5">
+        <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Другое</div>
+        <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+          <button
+            class="flex w-full items-center justify-between px-4 py-3.5 text-left text-[13px] font-medium text-white/90 transition hover:bg-white/[0.04]"
+            @click="store.startWelcome()"
+          >
+            <span>Показать стартовый экран</span>
+            <span class="text-white/35">›</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- О программе -->
+      <div class="mt-5">
+        <div class="mb-2 px-1 text-[11px] font-medium text-white/45">О программе</div>
+        <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[12.5px]">
+          <div class="flex items-center justify-between px-4 py-3">
+            <span class="text-white/50">Версия</span>
+            <span class="text-white/90">{{ store.info.appVersion || '0.1.0' }}</span>
           </div>
-        </dl>
+          <div class="flex items-center justify-between px-4 py-3">
+            <span class="text-white/50">Ядро</span>
+            <span class="text-white/90">sing-box {{ store.state.coreVersion }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-4 px-4 py-3">
+            <span class="text-white/50">Данные</span>
+            <span class="truncate text-white/70">{{ store.info.dataDir }}</span>
+          </div>
+        </div>
       </div>
     </div>
   </section>
