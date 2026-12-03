@@ -37,6 +37,60 @@ async function pick(tag: string) {
   await store.selectNode(tag)
   if (!store.running) await store.toggle()
 }
+
+function cleanNodeName(name: string): string {
+  return name.replace(/[\u{1F1E6}-\u{1F1FF}]{2}\s*/gu, '').trim()
+}
+
+function detectCountryCode(name: string, country?: string): string {
+  const lower = name.toLowerCase()
+  if (lower.includes('авто') || lower.includes('auto') || lower.includes('🚀')) return 'eu'
+  const flagMatch = /([\u{1F1E6}-\u{1F1FF}]{2})/u.exec(name)
+  if (flagMatch) {
+    const cps = [...flagMatch[1]].map((c) => (c.codePointAt(0) ?? 0) - 0x1f1e6 + 65)
+    return String.fromCharCode(cps[0], cps[1]).toLowerCase()
+  }
+  const prefixMatch = /^([A-Za-z]{2})\s/.exec(name.trim())
+  if (prefixMatch) return prefixMatch[1].toLowerCase()
+  if (country && /^[a-zA-Z]{2}$/.test(country.trim())) return country.trim().toLowerCase()
+  return 'eu'
+}
+
+function formatStack(n: any): string {
+  const outType = n?.outbound?.type as string | undefined
+  const raw = String(n?.raw ?? '').toLowerCase()
+  let rawType = n?.type || ''
+  if (outType) rawType = outType
+  else if (raw.startsWith('hy2://') || raw.startsWith('hysteria2://')) rawType = 'hysteria2'
+  else if (raw.startsWith('vless://')) rawType = 'vless'
+  else if (raw.startsWith('vmess://')) rawType = 'vmess'
+  else if (raw.startsWith('trojan://')) rawType = 'trojan'
+  else if (raw.startsWith('ss://')) rawType = 'ss'
+
+  const protoMap: Record<string, string> = {
+    vless: 'VLESS',
+    vmess: 'VMess',
+    trojan: 'Trojan',
+    shadowsocks: 'SS',
+    ss: 'SS',
+    hysteria2: 'Hysteria2',
+    hy2: 'Hysteria2',
+    selector: 'Auto',
+    urltest: 'Auto',
+  }
+  const base = protoMap[rawType.toLowerCase()] ?? rawType.toUpperCase()
+  const extras: string[] = []
+  const tls = n?.outbound?.tls
+  const transport = n?.outbound?.transport?.type as string | undefined
+  const lower = `${n?.name ?? ''} ${raw}`.toLowerCase()
+
+  if (tls?.reality?.enabled || lower.includes('reality')) extras.push('Reality')
+  if (transport === 'grpc' || lower.includes('type=grpc')) extras.push('gRPC')
+  else if (transport === 'ws' || lower.includes('type=ws')) extras.push('WS')
+  if ((tls?.enabled || lower.includes('security=tls')) && !extras.includes('Reality')) extras.push('TLS')
+
+  return extras.length ? `${base} · ${extras.join(' · ')}` : base
+}
 </script>
 
 <template>
@@ -53,7 +107,7 @@ async function pick(tag: string) {
             <div class="h-1 w-40 overflow-hidden rounded-full bg-white/10">
               <div
                 class="h-full rounded-full transition-all"
-                :class="limitPercent > 90 ? 'bg-rose-400' : 'brand-gradient'"
+                :class="limitPercent > 90 ? 'bg-rose-400' : 'bg-white/75'"
                 :style="{ width: limitPercent + '%' }"
               />
             </div>
@@ -148,23 +202,27 @@ async function pick(tag: string) {
       <ul v-else class="mt-3 space-y-1.5">
         <li v-for="n in filtered" :key="n.tag">
           <button
-            class="group flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors"
+            class="group flex w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors"
             :class="
               n.tag === store.state.activeNode
-                ? 'border-brand/50 bg-brand/[0.09]'
-                : 'border-line/70 bg-panel/40 hover:border-line hover:bg-panel/70'
+                ? 'border-white/20 bg-white/[0.09]'
+                : 'border-white/[0.07] bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.06]'
             "
             @click="pick(n.tag)"
           >
-            <span
-              class="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[9.5px] font-semibold uppercase"
-              :class="n.tag === store.state.activeNode ? 'brand-gradient text-white' : 'bg-white/[0.06] text-muted'"
-            >
-              {{ typeBadge(n.type) }}
-            </span>
+            <img
+              :src="`https://flagcdn.com/w40/${detectCountryCode(n.name, (n as any).country)}.png`"
+              class="h-4 w-6 shrink-0 rounded-[4px] object-cover"
+              alt=""
+            />
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-[13px] text-white/90">{{ n.name }}</span>
-              <span class="block truncate text-[11px] text-muted">{{ n.host }}:{{ n.port }}</span>
+              <span class="flex items-center gap-2">
+                <span class="truncate text-[13px] font-medium text-white/95">{{ cleanNodeName(n.name) }}</span>
+                <span class="shrink-0 rounded-full border border-white/[0.08] bg-black/40 px-2 py-0.5 text-[10px] font-medium text-white/55">
+                  {{ formatStack(n) }}
+                </span>
+              </span>
+              <span class="block truncate text-[11px] text-white/45">{{ n.host }}:{{ n.port }}</span>
             </span>
             <span class="shrink-0 text-[12px] tabular-nums" :class="delayTone(n.delay)">
               {{ delayLabel(n.delay) }}

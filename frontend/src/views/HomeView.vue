@@ -125,7 +125,7 @@ function stackTone(): string {
 
 function detectCountryCode(name: string, country?: string): string {
   const lower = name.toLowerCase()
-  if (lower.includes('авто') || lower.includes('auto') || lower.includes('🚀')) return 'auto'
+  if (lower.includes('авто') || lower.includes('auto') || lower.includes('🚀')) return 'eu'
   const flagMatch = /([\u{1F1E6}-\u{1F1FF}]{2})/u.exec(name)
   if (flagMatch) {
     const cps = [...flagMatch[1]].map((c) => (c.codePointAt(0) ?? 0) - 0x1f1e6 + 65)
@@ -134,7 +134,7 @@ function detectCountryCode(name: string, country?: string): string {
   const prefixMatch = /^([A-Za-z]{2})\s/.exec(name.trim())
   if (prefixMatch) return prefixMatch[1].toLowerCase()
   if (country && /^[a-zA-Z]{2}$/.test(country.trim())) return country.trim().toLowerCase()
-  return ''
+  return 'eu'
 }
 
 function formatStack(n: any): string {
@@ -193,33 +193,12 @@ function formatStack(n: any): string {
     </div>
 
     <div
-      class="relative z-10 grid h-full w-full grid-cols-1 gap-5 px-6 py-5"
+      class="relative z-10 grid h-full w-full grid-cols-1 gap-5 px-6 pt-5 pb-20"
       :class="showLocations ? 'md:grid-cols-[1fr_290px]' : ''"
     >
       <!-- Левая колонка: статус, кнопка подключения и метрики -->
       <div class="flex min-h-0 flex-col justify-between">
-        <div class="flex items-center justify-between pl-8">
-          <div class="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 backdrop-blur-xl">
-            <span
-              class="h-2 w-2 rounded-full transition-colors duration-300"
-              :class="
-                store.running
-                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
-                  : store.connecting
-                    ? 'animate-pulse bg-amber-400'
-                    : 'bg-white/35'
-              "
-            />
-            <span class="text-[12px] font-medium tracking-tight text-white/90">
-              {{
-                store.connecting
-                  ? 'Подключение…'
-                  : store.running
-                    ? 'Соединение защищено'
-                    : 'Не защищено'
-              }}
-            </span>
-          </div>
+        <div class="flex items-center justify-end">
 
           <div class="flex items-center gap-2">
             <div
@@ -649,14 +628,14 @@ function formatStack(n: any): string {
       </div>
     </Transition>
 
-    <!-- Центральная gooey-анимация при обновлении или пинге -->
+    <!-- Верхняя gooey-пилюля при обновлении или пинге (не блокирует интерфейс) -->
     <Transition name="fade">
       <div
         v-if="refreshing || pinging"
-        class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/35 backdrop-blur-sm"
+        class="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2"
       >
-        <div class="flex flex-col items-center gap-3 rounded-3xl border border-white/10 bg-[#0a0a0d]/85 px-7 py-5 shadow-2xl backdrop-blur-2xl">
-          <svg class="h-10 w-24" viewBox="0 0 120 44">
+        <div class="flex items-center gap-3 rounded-full border border-white/12 bg-[#0a0a0d]/85 px-4 py-1.5 shadow-xl backdrop-blur-2xl">
+          <svg class="h-6 w-14" viewBox="0 0 120 44">
             <defs>
               <filter id="kary-gooey">
                 <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="blur" />
@@ -678,7 +657,7 @@ function formatStack(n: any): string {
               <circle cx="60" cy="22" r="5.5" />
             </g>
           </svg>
-          <span class="text-[12.5px] font-medium tracking-tight text-white/85">
+          <span class="text-[12px] font-medium tracking-tight text-white/85">
             {{ refreshing ? 'Обновление подписки…' : 'Проверка серверов…' }}
           </span>
         </div>

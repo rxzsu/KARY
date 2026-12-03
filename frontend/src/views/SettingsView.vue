@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { motion } from 'motion-v'
 import { useCore } from '../stores/core'
 
 const store = useCore()
@@ -55,10 +56,27 @@ async function save() {
           <p class="mt-0.5 text-[12px] text-white/45">сеть, пинг и параметры приложения</p>
         </div>
         <button
-          class="rounded-full bg-white px-4 py-1.5 text-[12px] font-semibold text-[#050506] transition hover:bg-white/90 active:scale-[0.97]"
+          class="flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-semibold transition-all duration-300 active:scale-[0.97]"
+          :class="
+            saved && !failed
+              ? 'bg-emerald-500 text-white'
+              : 'bg-white text-[#050506] hover:bg-white/90'
+          "
           @click="save"
         >
-          Сохранить
+          <svg v-if="saved && !failed" width="13" height="13" viewBox="0 0 16 16" fill="none">
+            <motion.path
+              d="M3 8.5 6.5 12 13 4.5"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              :initial="{ pathLength: 0 }"
+              :animate="{ pathLength: 1 }"
+              :transition="{ duration: 0.35, ease: 'easeOut' }"
+            />
+          </svg>
+          <span>{{ saved && !failed ? 'Сохранено' : 'Сохранить' }}</span>
         </button>
       </div>
 
@@ -131,7 +149,7 @@ async function save() {
               <div class="text-[13px] font-medium text-white/90">Метод проверки</div>
               <div class="mt-0.5 text-[11.5px] text-white/45">TCP и ICMP работают при выключенном VPN</div>
             </div>
-            <div class="flex items-center gap-1 rounded-xl bg-black/40 p-1">
+            <div class="relative flex items-center gap-1 rounded-xl bg-black/40 p-1">
               <button
                 v-for="m in [
                   { id: 'proxy_get', label: 'GET' },
@@ -140,10 +158,16 @@ async function save() {
                   { id: 'icmp', label: 'ICMP' },
                 ]"
                 :key="m.id"
-                class="rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition"
-                :class="pingMethod === m.id ? 'bg-white text-[#050506]' : 'text-white/60 hover:text-white'"
+                class="relative z-10 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors duration-200"
+                :class="pingMethod === m.id ? 'text-[#050506]' : 'text-white/60 hover:text-white'"
                 @click="pingMethod = m.id"
               >
+                <motion.span
+                  v-if="pingMethod === m.id"
+                  layout-id="ping-method-pill"
+                  class="absolute inset-0 -z-10 rounded-lg bg-white shadow-sm"
+                  :transition="{ type: 'spring', stiffness: 420, damping: 24, mass: 0.9 }"
+                />
                 {{ m.label }}
               </button>
             </div>
@@ -154,7 +178,7 @@ async function save() {
               <div class="text-[13px] font-medium text-white/90">Отображение в списке</div>
               <div class="mt-0.5 text-[11.5px] text-white/45">вид задержки возле серверов</div>
             </div>
-            <div class="flex items-center gap-1 rounded-xl bg-black/40 p-1">
+            <div class="relative flex items-center gap-1 rounded-xl bg-black/40 p-1">
               <button
                 v-for="d in [
                   { id: 'dot', label: 'Значок' },
@@ -162,10 +186,16 @@ async function save() {
                   { id: 'both', label: 'Оба' },
                 ]"
                 :key="d.id"
-                class="rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition"
-                :class="pingDisplay === d.id ? 'bg-white text-[#050506]' : 'text-white/60 hover:text-white'"
+                class="relative z-10 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors duration-200"
+                :class="pingDisplay === d.id ? 'text-[#050506]' : 'text-white/60 hover:text-white'"
                 @click="pingDisplay = d.id"
               >
+                <motion.span
+                  v-if="pingDisplay === d.id"
+                  layout-id="ping-display-pill"
+                  class="absolute inset-0 -z-10 rounded-lg bg-white shadow-sm"
+                  :transition="{ type: 'spring', stiffness: 420, damping: 24, mass: 0.9 }"
+                />
                 {{ d.label }}
               </button>
             </div>
