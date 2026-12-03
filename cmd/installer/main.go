@@ -27,6 +27,8 @@ var payloadFS embed.FS
 //go:embed frontend/*
 var uiFS embed.FS
 
+var InstallerVersion = "2026.12.03"
+
 type InstallerService struct {
 	app *application.App
 	win *application.WebviewWindow
@@ -169,7 +171,10 @@ func main() {
 	fileHandler := application.AssetFileServerFS(subFS)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/default-dir", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]string{"dir": svc.DefaultDir()})
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"dir":     svc.DefaultDir(),
+			"version": InstallerVersion,
+		})
 	})
 	mux.HandleFunc("/api/browse", func(w http.ResponseWriter, r *http.Request) {
 		cur := r.URL.Query().Get("dir")
