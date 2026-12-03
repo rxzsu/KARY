@@ -253,6 +253,11 @@ export class Settings {
      */
     "pingDisplay": string;
 
+    /**
+     * receive pre-release updates
+     */
+    "betaChannel": boolean;
+
     /** Creates a new Settings instance. */
     constructor($$source: Partial<Settings> = {}) {
         if (!("activeProfile" in $$source)) {
@@ -281,6 +286,9 @@ export class Settings {
         }
         if (!("pingDisplay" in $$source)) {
             this["pingDisplay"] = "";
+        }
+        if (!("betaChannel" in $$source)) {
+            this["betaChannel"] = false;
         }
 
         Object.assign(this, $$source);

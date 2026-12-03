@@ -405,12 +405,20 @@ type UpdateInfo struct {
 	Version     string `json:"version"`
 	Notes       string `json:"notes"`
 	DownloadURL string `json:"downloadUrl"`
+	Prerelease  bool   `json:"prerelease"`
 }
 
 // CheckUpdate checks GitHub Releases for a newer version of KARY.
+// When BetaChannel is enabled, pre-releases are also included.
 func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
+	beta := s.mgr.Settings().BetaChannel
+	endpoint := "https://api.github.com/repos/rxzsu/KARY/releases/latest"
+	if beta {
+		endpoint = "https://api.github.com/repos/rxzsu/KARY/releases?per_page=1"
+	}
+
 	client := s.proxyHTTPClient(8 * time.Second)
-	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/repos/rxzsu/KARY/releases/latest", nil)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return UpdateInfo{}, err
 	}
@@ -426,16 +434,30 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 		return UpdateInfo{}, fmt.Errorf("github api: %s", resp.Status)
 	}
 
-	var rel struct {
-		TagName string `json:"tag_name"`
-		Body    string `json:"body"`
-		Assets  []struct {
+	type ghRelease struct {
+		TagName    string `json:"tag_name"`
+		Body       string `json:"body"`
+		Prerelease bool   `json:"prerelease"`
+		Assets     []struct {
 			Name               string `json:"name"`
 			BrowserDownloadURL string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
-		return UpdateInfo{}, err
+
+	var rel ghRelease
+	if beta {
+		var list []ghRelease
+		if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+			return UpdateInfo{}, err
+		}
+		if len(list) == 0 {
+			return UpdateInfo{Available: false, Version: AppVersion}, nil
+		}
+		rel = list[0]
+	} else {
+		if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+			return UpdateInfo{}, err
+		}
 	}
 
 	latest := strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v")
@@ -459,6 +481,7 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 		Version:     latest,
 		Notes:       strings.TrimSpace(rel.Body),
 		DownloadURL: dlURL,
+		Prerelease:  rel.Prerelease,
 	}, nil
 }
 

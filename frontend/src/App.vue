@@ -101,8 +101,15 @@ onMounted(async () => {
         <div class="w-full max-w-[420px] rounded-[26px] border border-white/12 bg-[#0c0c10]/95 p-5 shadow-2xl backdrop-blur-2xl">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <span class="rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-300">
-                Доступно обновление
+              <span
+                class="rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
+                :class="
+                  updateInfo.prerelease
+                    ? 'bg-amber-400/15 text-amber-300'
+                    : 'bg-emerald-400/15 text-emerald-300'
+                "
+              >
+                {{ updateInfo.prerelease ? 'Бета-версия' : 'Доступно обновление' }}
               </span>
               <h3 class="mt-2 text-[17px] font-semibold tracking-tight text-white">
                 KARY {{ updateInfo.version }}

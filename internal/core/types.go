@@ -59,6 +59,7 @@ type Settings struct {
 	LaunchAtLogin bool   `json:"launchAtLogin"`
 	PingMethod    string `json:"pingMethod"`  // proxy_get, proxy_head, tcp, icmp
 	PingDisplay   string `json:"pingDisplay"` // dot, ms, both
+	BetaChannel   bool   `json:"betaChannel"` // receive pre-release updates
 }
 
 // State is the snapshot the UI renders.

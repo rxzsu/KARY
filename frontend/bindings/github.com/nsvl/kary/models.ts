@@ -47,6 +47,7 @@ export class UpdateInfo {
     "version": string;
     "notes": string;
     "downloadUrl": string;
+    "prerelease": boolean;
 
     /** Creates a new UpdateInfo instance. */
     constructor($$source: Partial<UpdateInfo> = {}) {
@@ -61,6 +62,9 @@ export class UpdateInfo {
         }
         if (!("downloadUrl" in $$source)) {
             this["downloadUrl"] = "";
+        }
+        if (!("prerelease" in $$source)) {
+            this["prerelease"] = false;
         }
 
         Object.assign(this, $$source);

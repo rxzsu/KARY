@@ -39,6 +39,7 @@ export const useCore = defineStore('core', () => {
     launchAtLogin: false,
     pingMethod: 'proxy_get',
     pingDisplay: 'ms',
+    betaChannel: false,
   })
   const profiles = ref<Profile[]>([])
   const activeProfile = ref<Profile | null>(null)
