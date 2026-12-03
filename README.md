@@ -43,7 +43,7 @@ frontend/src
 ## Разработка
 
 ```bash
-wails3 dev            # hot reload (Go + Vite)
+.\dev.ps1             # hot reload (Go + Vite), без спонсорского футера Wails
 wails3 build          # прод-сборка → bin/kary.exe
 go test ./internal/... # парсер + валидация конфига ядром + e2e жизненного цикла
 ```
