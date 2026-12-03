@@ -5,3 +5,7 @@ import * as CoreService from "./coreservice.js";
 export {
     CoreService
 };
+
+export type {
+    IPInfo
+} from "./models.js";

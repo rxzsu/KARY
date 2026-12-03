@@ -15,6 +15,14 @@ const CoreVersion = "1.14.7"
 //go:embed bin/sing-box.exe
 var coreFS embed.FS
 
+//go:embed bin/dbip-country-lite.mmdb
+var geoipFS embed.FS
+
+// GeoIPBytes returns the embedded DB-IP Country Lite mmdb bytes.
+func GeoIPBytes() ([]byte, error) {
+	return geoipFS.ReadFile("bin/dbip-country-lite.mmdb")
+}
+
 // ExtractCore unpacks the embedded sing-box binary into dir and returns its path.
 // Re-extraction happens only when the embedded build differs from what is on disk.
 func ExtractCore(dir string) (string, error) {

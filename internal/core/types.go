@@ -15,7 +15,8 @@ type Node struct {
 	// Delay is the last measured latency in ms, -1 when unknown.
 	// It is exposed to the UI but Store strips it before writing profiles.json,
 	// since a measurement from a previous run is stale.
-	Delay int `json:"delay"`
+	Delay   int    `json:"delay"`
+	Country string `json:"country,omitempty"`
 }
 
 // RouteRule is a routing rule converted from Clash syntax or entered manually.
@@ -56,6 +57,8 @@ type Settings struct {
 	ClashSecret   string `json:"clashSecret"`
 	SystemProxy   bool   `json:"systemProxy"`
 	LaunchAtLogin bool   `json:"launchAtLogin"`
+	PingMethod    string `json:"pingMethod"`  // proxy_get, proxy_head, tcp, icmp
+	PingDisplay   string `json:"pingDisplay"` // dot, ms, both
 }
 
 // State is the snapshot the UI renders.

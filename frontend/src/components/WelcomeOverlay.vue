@@ -17,9 +17,9 @@ const error = ref('')
 let timers: number[] = []
 
 onMounted(() => {
-  timers.push(window.setTimeout(() => (phase.value = 2), 1200))
-  timers.push(window.setTimeout(() => (phase.value = 3), 7000))
-  timers.push(window.setTimeout(() => (phase.value = 4), 9000))
+  timers.push(window.setTimeout(() => (phase.value = 2), 500))
+  timers.push(window.setTimeout(() => (phase.value = 3), 3800))
+  timers.push(window.setTimeout(() => (phase.value = 4), 5200))
 })
 
 onBeforeUnmount(() => {
@@ -54,17 +54,27 @@ async function submit() {
     <motion.div
       v-if="phase >= 2"
       class="pointer-events-none absolute inset-0"
-      style="background: radial-gradient(ellipse 60% 38% at 50% 58%, rgba(226, 226, 240, 0.1), transparent 72%)"
-      :initial="{ opacity: 0, scale: 0.9 }"
-      :animate="{ opacity: 1, scale: 1 }"
-      :transition="{ duration: 5, ease: [0.16, 1, 0.3, 1] }"
+      style="background: radial-gradient(ellipse 66% 40% at 50% 58%, rgba(226, 226, 244, 0.12), transparent 74%)"
+      :initial="{ opacity: 0 }"
+      :animate="{ opacity: [0, 1, 0.78, 1] }"
+      :transition="{
+        duration: 10,
+        times: [0, 0.4, 0.7, 1],
+        repeat: Infinity,
+        repeatType: 'reverse',
+        ease: 'easeInOut',
+      }"
     />
 
-    <p
+    <motion.p
+      v-if="phase >= 2"
       class="absolute left-10 top-8 whitespace-nowrap text-left text-[10px] uppercase tracking-[0.34em] text-white/40"
+      :initial="{ opacity: 0, y: -4 }"
+      :animate="{ opacity: 1, y: 0 }"
+      :transition="{ duration: 1.8, delay: 0.4, ease: [0.22, 1, 0.36, 1] }"
     >
       KARY · sing-box client
-    </p>
+    </motion.p>
 
     <!-- купол: серебристый градиент и светящийся край -->
     <motion.svg
@@ -72,9 +82,9 @@ async function submit() {
       class="pointer-events-none absolute inset-0 h-full w-full"
       viewBox="0 0 1000 700"
       preserveAspectRatio="none"
-      :initial="{ scale: 0.52, y: 90, opacity: 0 }"
+      :initial="{ scale: 0.82, y: 44, opacity: 0 }"
       :animate="{ scale: 1, y: 0, opacity: 1 }"
-      :transition="{ duration: 6, ease: [0.16, 1, 0.3, 1] }"
+      :transition="{ duration: 4.5, ease: [0.22, 1, 0.36, 1] }"
     >
       <defs>
         <linearGradient id="kary-dome-fill" x1="0" y1="0" x2="0" y2="1">
@@ -92,30 +102,33 @@ async function submit() {
         d="M -100 420 A 700 300 0 0 1 1100 420 L 1100 700 L -100 700 Z"
         fill="url(#kary-dome-fill)"
         :initial="{ opacity: 0 }"
-        :animate="{ opacity: phase >= 3 ? 0.75 : 0.3 }"
-        :transition="{ duration: 6, delay: 0.2, ease: [0.16, 1, 0.3, 1] }"
+        :animate="{ opacity: 0.65 }"
+        :transition="{ duration: 4.2, delay: 0.2, ease: [0.22, 1, 0.36, 1] }"
       />
-      <motion.path
-        d="M -100 420 A 700 300 0 0 1 1100 420"
-        fill="none"
-        stroke="white"
-        stroke-width="9"
-        stroke-linecap="round"
-        filter="url(#kary-dome-glow)"
-        :initial="{ pathLength: 0, opacity: 0 }"
-        :animate="{ pathLength: 1, opacity: phase >= 3 ? 0.28 : 0.75 }"
-        :transition="{ duration: 9, delay: 0.1, ease: 'linear' }"
-      />
-      <motion.path
-        d="M -100 420 A 700 300 0 0 1 1100 420"
-        fill="none"
-        stroke="white"
-        stroke-width="1.4"
-        stroke-linecap="round"
-        :initial="{ pathLength: 0, opacity: 0 }"
-        :animate="{ pathLength: 1, opacity: phase >= 3 ? 0.5 : 0.9 }"
-        :transition="{ duration: 9, delay: 0.1, ease: 'linear' }"
-      />
+      <motion.g
+        style="transform-origin: 500px 420px"
+        :initial="{ scaleX: 0, opacity: 0 }"
+        :animate="{ scaleX: 1, opacity: 1 }"
+        :transition="{ duration: 4.2, delay: 0.1, ease: [0.22, 1, 0.36, 1] }"
+      >
+        <path
+          d="M -100 420 A 700 300 0 0 1 1100 420"
+          fill="none"
+          stroke="white"
+          stroke-width="9"
+          stroke-linecap="round"
+          opacity="0.38"
+          filter="url(#kary-dome-glow)"
+        />
+        <path
+          d="M -100 420 A 700 300 0 0 1 1100 420"
+          fill="none"
+          stroke="white"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          opacity="0.65"
+        />
+      </motion.g>
     </motion.svg>
 
     <div class="relative grid h-full place-items-center px-8">
@@ -123,9 +136,9 @@ async function submit() {
         <motion.div
           v-if="phase >= 3"
           class="text-center"
-          :initial="{ opacity: 0, y: 90, filter: 'blur(16px)' }"
-          :animate="{ opacity: 1, y: 0, filter: 'blur(0px)' }"
-          :transition="{ duration: 2, ease: [0.16, 1, 0.3, 1] }"
+          :initial="{ opacity: 0, y: 32, scale: 0.97 }"
+          :animate="{ opacity: 1, y: 0, scale: 1 }"
+          :transition="{ duration: 1.8, ease: [0.22, 1, 0.36, 1] }"
         >
           <h1
             class="kary-float bg-gradient-to-b from-white via-white to-white/50 bg-clip-text text-[46px] font-light tracking-[0.5em] text-transparent drop-shadow-[0_0_28px_rgba(255,255,255,0.12)]"
@@ -135,11 +148,11 @@ async function submit() {
         </motion.div>
 
         <motion.div
-          v-if="phase >= 4"
           class="mt-12 w-full"
-          :initial="{ opacity: 0, y: 36 }"
-          :animate="{ opacity: 1, y: 0 }"
-          :transition="{ duration: 1.6, ease: [0.16, 1, 0.3, 1] }"
+          :class="phase >= 4 ? 'pointer-events-auto' : 'pointer-events-none'"
+          :initial="{ opacity: 0, y: 16 }"
+          :animate="phase >= 4 ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }"
+          :transition="{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }"
         >
           <p class="text-center text-[13px] text-white/85">Добавь сабку</p>
           <p class="mt-1 text-center text-[12px] text-white/40">ключ или ссылка на подписку</p>

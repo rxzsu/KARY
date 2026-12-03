@@ -1,16 +1,35 @@
 @import "tailwindcss";
 
 @theme {
-  --color-base: #07070c;
-  --color-panel: #0c0d16;
-  --color-panel-2: #11121e;
-  --color-line: #1d1f30;
-  --color-brand: #3d5bff;
-  --color-violet: #7c5cf5;
-  --color-lilac: #c9b0ff;
-  --color-muted: #8b90a8;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-base: #050506;
+  --color-panel: #0a0a0c;
+  --color-panel-2: #121215;
+  --color-line: #1f1f24;
+  --color-brand: #ffffff;
+  --color-violet: #a1a1aa;
+  --color-lilac: #e4e4e7;
+  --color-muted: #8e8e93;
+  --font-sans: "Manrope", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/Manrope-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/Manrope-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/Manrope-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
 }
 
 @font-face {
@@ -41,19 +60,29 @@ textarea {
   user-select: text;
 }
 
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #23263a;
-  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #313550;
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .drag {

@@ -14,11 +14,22 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as core$0 from "./internal/core/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
  * AppInfo returns static metadata for the about screen.
  */
 export function AppInfo(): $CancellablePromise<{ [_ in string]?: string } | null> {
     return $Call.ByID(1803731669);
+}
+
+/**
+ * CheckIP fetches the current public IP and location (through the VPN when running).
+ */
+export function CheckIP(): $CancellablePromise<$models.IPInfo> {
+    return $Call.ByID(2545424303);
 }
 
 export function Connect(): $CancellablePromise<void> {
@@ -67,6 +78,10 @@ export function PingNodes(): $CancellablePromise<core$0.Node[] | null> {
     return $Call.ByID(4207349091);
 }
 
+export function QuitApp(): $CancellablePromise<void> {
+    return $Call.ByID(2999334236);
+}
+
 /**
  * RefreshProfile re-downloads an existing subscription.
  */
@@ -84,6 +99,17 @@ export function SaveSettings(patch: core$0.Settings): $CancellablePromise<core$0
 
 export function SelectNode(tag: string): $CancellablePromise<void> {
     return $Call.ByID(314291858, tag);
+}
+
+export function ShowMainWindow(): $CancellablePromise<void> {
+    return $Call.ByID(2825317342);
+}
+
+/**
+ * SpeedTest downloads a test payload (through the VPN when running), emits live Mbps progress, and returns final Mbps.
+ */
+export function SpeedTest(): $CancellablePromise<number> {
+    return $Call.ByID(520261145);
 }
 
 export function Toggle(): $CancellablePromise<core$0.State> {

@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Установка KARY</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: #050506; color: #f4f4f6;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .drag { --wails-draggable: drag; }
+    .no-drag { --wails-draggable: no-drag; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .anim-1 { animation: fadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .anim-2 { animation: fadeUp 0.65s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .anim-3 { animation: fadeUp 0.65s 0.16s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .wrap {
+      display: flex; flex-direction: column; height: 100%;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: radial-gradient(ellipse 80% 50% at 50% 0%, rgba(255,255,255,0.06), transparent 70%), #050506;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px 10px;
+    }
+    .brand { font-size: 12px; font-weight: 600; letter-spacing: 0.24em; color: rgba(255,255,255,0.8); }
+    .close {
+      width: 26px; height: 26px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.6); cursor: pointer;
+      display: grid; place-items: center; font-size: 13px; transition: 0.2s;
+    }
+    .close:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    main {
+      flex: 1; display: flex; flex-direction: column; justify-content: space-between;
+      padding: 16px 26px 26px;
+    }
+    h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+    .sub { margin: 6px 0 0; font-size: 12.5px; color: rgba(255,255,255,0.48); }
+    .card {
+      margin-top: 20px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.03); padding: 14px;
+    }
+    .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(255,255,255,0.4); }
+    input[type="text"] {
+      width: 100%; margin-top: 8px; padding: 9px 12px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.45);
+      color: #fff; font-size: 12.5px; outline: none; user-select: text;
+    }
+    input[type="text"]:focus { border-color: rgba(255,255,255,0.3); }
+    .check {
+      display: flex; align-items: center; gap: 10px; margin-top: 14px;
+      font-size: 12.5px; color: rgba(255,255,255,0.75); cursor: pointer;
+    }
+    .check input {
+      appearance: none; -webkit-appearance: none;
+      width: 16px; height: 16px; border-radius: 5px;
+      border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.45);
+      display: grid; place-items: center; cursor: pointer; transition: 0.2s;
+    }
+    .check input:checked {
+      background: #fff; border-color: #fff;
+    }
+    .check input:checked::after {
+      content: ""; width: 4px; height: 8px;
+      border: solid #050506; border-width: 0 2px 2px 0;
+      transform: rotate(45deg) translate(-0.5px, -0.5px);
+    }
+    .bar-bg {
+      width: 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08);
+      overflow: hidden; margin-top: 12px;
+    }
+    .bar-fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, #e4e4e7, #ffffff);
+      box-shadow: 0 0 12px rgba(255,255,255,0.4);
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn {
+      width: 100%; padding: 12.5px; border-radius: 999px; border: none;
+      background: #fff; color: #050506; font-size: 13.5px; font-weight: 600;
+      box-shadow: 0 8px 28px rgba(255,255,255,0.14);
+      cursor: pointer; transition: 0.2s;
+    }
+    .btn:hover { background: rgba(255,255,255,0.9); }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .err { margin-top: 10px; font-size: 12px; color: #f87171; text-align: center; }
+    .hidden { display: none; }
+    .splash {
+      position: absolute; inset: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      background: #050506;
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .splash.hide { opacity: 0; transform: scale(1.03); pointer-events: none; }
+    .splash img {
+      width: 58px; height: 58px; border-radius: 16px;
+      box-shadow: 0 12px 36px rgba(255,255,255,0.12);
+      animation: fadeUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" style="position:relative;">
+    <div id="splash" class="splash">
+      <img src="/logo.png" alt="KARY" />
+      <svg width="96" height="34" viewBox="0 0 120 44">
+        <defs>
+          <filter id="inst-gooey">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur" />
+            <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="goo" />
+          </filter>
+        </defs>
+        <g filter="url(#inst-gooey)" fill="#ffffff">
+          <circle cx="60" cy="22" r="7"><animate attributeName="cx" values="40;80;40" dur="1.3s" repeatCount="indefinite" /></circle>
+          <circle cx="60" cy="22" r="7"><animate attributeName="cx" values="80;40;80" dur="1.3s" repeatCount="indefinite" /></circle>
+          <circle cx="60" cy="22" r="5" />
+        </g>
+      </svg>
+    </div>
+    <header class="drag">
+      <span class="brand">KARY</span>
+      <button class="close no-drag" onclick="closeApp()">✕</button>
+    </header>
+    <main>
+      <div>
+        <div class="anim-1">
+          <h1 id="title">Установка KARY</h1>
+          <p class="sub" id="sub">Быстрый и минималистичный прокси-клиент</p>
+        </div>
+
+        <div id="step-setup" class="card anim-2">
+          <div class="label">Папка установки</div>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <input id="dir" type="text" style="margin-top:0; flex:1;" />
+            <button
+              type="button"
+              onclick="browse()"
+              style="padding:0 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.06); color:rgba(255,255,255,0.85); font-size:12px; cursor:pointer;"
+            >
+              Обзор…
+            </button>
+          </div>
+          <label class="check">
+            <input id="shortcut" type="checkbox" checked />
+            <span>Создать ярлык на рабочем столе</span>
+          </label>
+        </div>
+
+        <div id="step-progress" class="card hidden" style="text-align:center; padding:22px 18px;">
+          <svg width="96" height="34" viewBox="0 0 120 44" style="margin:0 auto 10px; display:block;">
+            <g filter="url(#inst-gooey)" fill="#ffffff">
+              <circle cx="60" cy="22" r="7"><animate attributeName="cx" values="40;80;40" dur="1.3s" repeatCount="indefinite" /></circle>
+              <circle cx="60" cy="22" r="7"><animate attributeName="cx" values="80;40;80" dur="1.3s" repeatCount="indefinite" /></circle>
+              <circle cx="60" cy="22" r="5" />
+            </g>
+          </svg>
+          <div class="label" id="prog-text">Подготовка…</div>
+          <div class="bar-bg"><div class="bar-fill" id="prog-bar"></div></div>
+        </div>
+
+        <p id="err" class="err hidden"></p>
+      </div>
+
+      <button id="action" class="btn anim-3" onclick="startInstall()">Установить</button>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const hdr = document.querySelector('header');
+      let dragging = false, lx = 0, ly = 0;
+      hdr.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) return;
+        dragging = true;
+        lx = e.screenX;
+        ly = e.screenY;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const dx = e.screenX - lx;
+        const dy = e.screenY - ly;
+        lx = e.screenX;
+        ly = e.screenY;
+        if (dx !== 0 || dy !== 0) {
+          fetch(`/api/move?dx=${dx}&dy=${dy}`);
+        }
+      });
+      window.addEventListener('mouseup', () => { dragging = false; });
+    })();
+    async function closeApp() {
+      await fetch('/api/close');
+    }
+    async function browse() {
+      const cur = document.getElementById('dir').value;
+      const res = await fetch('/api/browse?dir=' + encodeURIComponent(cur));
+      const data = await res.json();
+      if (data.dir) document.getElementById('dir').value = data.dir;
+    }
+    window.addEventListener('DOMContentLoaded', async () => {
+      setTimeout(() => document.getElementById('splash')?.classList.add('hide'), 1400);
+      try {
+        const res = await fetch('/api/default-dir');
+        const data = await res.json();
+        if (data.dir) document.getElementById('dir').value = data.dir;
+      } catch {}
+    });
+    let done = false;
+    async function startInstall() {
+      const btn = document.getElementById('action');
+      const errEl = document.getElementById('err');
+      errEl.classList.add('hidden');
+      const dir = document.getElementById('dir').value;
+      if (done) {
+        await fetch('/api/launch', { method: 'POST', body: JSON.stringify({ dir }) });
+        return;
+      }
+      const shortcut = document.getElementById('shortcut').checked;
+      btn.disabled = true;
+      btn.textContent = 'Установка…';
+      document.getElementById('step-setup').classList.add('hidden');
+      document.getElementById('step-progress').classList.remove('hidden');
+      document.getElementById('prog-text').textContent = 'Распаковка KARY…';
+      document.getElementById('prog-bar').style.width = '65%';
+      try {
+        const res = await fetch('/api/install', {
+          method: 'POST',
+          body: JSON.stringify({ dir, shortcut }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || 'Ошибка установки');
+        document.getElementById('prog-bar').style.width = '100%';
+        document.getElementById('prog-text').textContent = 'Готово';
+        done = true;
+        document.getElementById('title').textContent = 'Готово';
+        document.getElementById('sub').textContent = 'KARY успешно установлен';
+        btn.disabled = false;
+        btn.textContent = 'Запустить KARY';
+      } catch (e) {
+        document.getElementById('step-progress').classList.add('hidden');
+        document.getElementById('step-setup').classList.remove('hidden');
+        errEl.textContent = String(e?.message || e);
+        errEl.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = 'Повторить';
+      }
+    }
+  </script>
+</body>
+</html>

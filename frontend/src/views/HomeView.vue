@@ -1,136 +1,688 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import ConnectOrb from '../components/ConnectOrb.vue'
+import { Events } from '@wailsio/runtime'
+import LightRays from '../components/LightRays.vue'
 import { useCore } from '../stores/core'
+import { CoreService } from '../../bindings/github.com/nsvl/kary'
+import type { IPInfo } from '../../bindings/github.com/nsvl/kary/models'
 import { delayLabel, delayTone, fmtSpeed, fmtUptime } from '../lib/format'
 
 const store = useCore()
 const now = ref(Date.now())
+const showLocations = ref(true)
+const showNetModal = ref(false)
+const refreshing = ref(false)
+const pinging = ref(false)
+const checkingIP = ref(false)
+const testingSpeed = ref(false)
+const ipInfo = ref<IPInfo | null>(null)
+const speedMbps = ref<number | null>(null)
+const actionMsg = ref<{ text: string; ok: boolean } | null>(null)
 let timer: number | undefined
+let msgTimer: number | undefined
+
+function showActionMsg(text: string, ok: boolean) {
+  actionMsg.value = { text, ok }
+  if (msgTimer) window.clearTimeout(msgTimer)
+  msgTimer = window.setTimeout(() => (actionMsg.value = null), 3000)
+}
+
+async function handleRefresh() {
+  if (!store.activeProfile?.id || refreshing.value) return
+  refreshing.value = true
+  try {
+    await store.refreshProfile(store.activeProfile.id)
+    showActionMsg('Подписка обновлена', true)
+  } catch (e: any) {
+    showActionMsg(String(e?.message ?? 'Ошибка обновления'), false)
+  } finally {
+    refreshing.value = false
+  }
+}
+
+async function handlePing() {
+  if (pinging.value) return
+  pinging.value = true
+  try {
+    await store.pingAll()
+    showActionMsg('Пинг обновлён', true)
+  } catch (e: any) {
+    showActionMsg(String(e?.message ?? 'Ошибка пинга'), false)
+  } finally {
+    pinging.value = false
+  }
+}
+
+async function handleRemoveProfile() {
+  if (!store.activeProfile?.id) return
+  try {
+    await store.removeProfile(store.activeProfile.id)
+    showActionMsg('Подписка удалена', true)
+  } catch (e: any) {
+    showActionMsg(String(e?.message ?? 'Ошибка удаления'), false)
+  }
+}
+
+async function handleCheckIP() {
+  if (checkingIP.value) return
+  checkingIP.value = true
+  try {
+    ipInfo.value = await CoreService.CheckIP()
+  } catch (e: any) {
+    showActionMsg(String(e?.message ?? 'Ошибка проверки IP'), false)
+  } finally {
+    checkingIP.value = false
+  }
+}
+
+async function handleSpeedTest() {
+  if (testingSpeed.value) return
+  testingSpeed.value = true
+  try {
+    speedMbps.value = await CoreService.SpeedTest()
+  } catch (e: any) {
+    showActionMsg(String(e?.message ?? 'Ошибка спидтеста'), false)
+  } finally {
+    testingSpeed.value = false
+  }
+}
+
+let unsubSpeed: (() => void) | undefined
 
 onMounted(() => {
   timer = window.setInterval(() => (now.value = Date.now()), 1000)
+  unsubSpeed = Events.On('core:speedtest', (e) => {
+    if (testingSpeed.value && typeof e.data === 'number') {
+      speedMbps.value = e.data
+    }
+  })
 })
 onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer)
-})
-
-const status = computed<'off' | 'connecting' | 'on'>(() => {
-  if (store.connecting) return 'connecting'
-  return store.running ? 'on' : 'off'
+  if (msgTimer) window.clearTimeout(msgTimer)
+  unsubSpeed?.()
 })
 
 const node = computed(() => store.currentNode)
 const uptime = computed(() => fmtUptime(store.state.startedAt, now.value))
+const raysColor = computed(() => (store.running ? '#34d399' : '#ffffff'))
+
+function cleanNodeName(name: string): string {
+  return name.replace(/[\u{1F1E6}-\u{1F1FF}]{2}\s*/gu, '').trim()
+}
+
+const pingDisplay = computed(() => (store.settings as any).pingDisplay || 'ms')
+
+function pingDotClass(delay: number): string {
+  if (delay < 0) return 'bg-red-400/80'
+  if (delay < 150) return 'bg-emerald-400'
+  if (delay < 350) return 'bg-amber-400'
+  return 'bg-red-400'
+}
+function stackTone(): string {
+  return 'border-white/[0.08] bg-black/40 text-white/55'
+}
+
+function detectCountryCode(name: string, country?: string): string {
+  const lower = name.toLowerCase()
+  if (lower.includes('авто') || lower.includes('auto') || lower.includes('🚀')) return 'auto'
+  const flagMatch = /([\u{1F1E6}-\u{1F1FF}]{2})/u.exec(name)
+  if (flagMatch) {
+    const cps = [...flagMatch[1]].map((c) => (c.codePointAt(0) ?? 0) - 0x1f1e6 + 65)
+    return String.fromCharCode(cps[0], cps[1]).toLowerCase()
+  }
+  const prefixMatch = /^([A-Za-z]{2})\s/.exec(name.trim())
+  if (prefixMatch) return prefixMatch[1].toLowerCase()
+  if (country && /^[a-zA-Z]{2}$/.test(country.trim())) return country.trim().toLowerCase()
+  return ''
+}
+
+function formatStack(n: any): string {
+  const outType = n?.outbound?.type as string | undefined
+  const raw = String(n?.raw ?? '').toLowerCase()
+  let rawType = n?.type || ''
+  if (outType) rawType = outType
+  else if (raw.startsWith('hy2://') || raw.startsWith('hysteria2://')) rawType = 'hysteria2'
+  else if (raw.startsWith('vless://')) rawType = 'vless'
+  else if (raw.startsWith('vmess://')) rawType = 'vmess'
+  else if (raw.startsWith('trojan://')) rawType = 'trojan'
+  else if (raw.startsWith('ss://')) rawType = 'ss'
+
+  const protoMap: Record<string, string> = {
+    vless: 'VLESS',
+    vmess: 'VMess',
+    trojan: 'Trojan',
+    shadowsocks: 'SS',
+    ss: 'SS',
+    hysteria2: 'Hysteria2',
+    hy2: 'Hysteria2',
+    selector: 'Auto',
+    urltest: 'Auto',
+  }
+  const base = protoMap[rawType.toLowerCase()] ?? rawType.toUpperCase()
+  const extras: string[] = []
+  const tls = n?.outbound?.tls
+  const transport = n?.outbound?.transport?.type as string | undefined
+  const lower = `${n?.name ?? ''} ${raw}`.toLowerCase()
+
+  if (tls?.reality?.enabled || lower.includes('reality')) extras.push('Reality')
+  if (transport === 'grpc' || lower.includes('type=grpc')) extras.push('gRPC')
+  else if (transport === 'ws' || lower.includes('type=ws')) extras.push('WS')
+  if ((tls?.enabled || lower.includes('security=tls')) && !extras.includes('Reality')) extras.push('TLS')
+
+  return extras.length ? `${base} · ${extras.join(' · ')}` : base
+}
 </script>
 
 <template>
-  <section class="h-full overflow-y-auto">
-    <div class="mx-auto flex min-h-full w-full max-w-[620px] flex-col items-center px-8 py-6">
-      <div class="flex w-full items-center justify-between">
-        <div>
-          <h1 class="text-[15px] font-semibold text-white/90">
-            {{ store.running ? 'Соединение защищено' : 'Соединение не защищено' }}
-          </h1>
-          <p class="mt-0.5 text-[12px] text-muted">
-            {{ store.running ? 'трафик идёт через выбранный узел' : 'трафик идёт напрямую' }}
-          </p>
-        </div>
-        <button
-          class="rounded-lg border border-line px-3 py-1.5 text-[12px] text-muted transition-colors hover:border-brand/50 hover:text-white"
-          @click="store.tab = 'servers'"
-        >
-          {{ store.nodes.length }} узлов
-        </button>
-      </div>
-
-      <div
-        v-if="store.configStale"
-        class="mt-4 flex w-full items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2.5"
-      >
-        <div class="text-[12px] text-amber-100/90">
-          подписка обновилась — переподключитесь, чтобы применить новые узлы
-        </div>
-        <button
-          class="shrink-0 rounded-lg border border-amber-300/40 px-2.5 py-1 text-[11px] text-amber-100 transition-colors hover:bg-amber-300/10 disabled:opacity-50"
-          :disabled="store.busy"
-          @click="store.reconnect()"
-        >
-          переподключить
-        </button>
-      </div>
-
-      <div class="mt-8">
-        <ConnectOrb :status="status" @toggle="store.toggle()" />
-      </div>
-
-      <div class="mt-2 w-full">
-        <button
-          class="group flex w-full items-center justify-between rounded-xl border border-line/80 bg-panel/70 px-4 py-3 text-left transition-colors hover:border-brand/40"
-          @click="store.tab = 'servers'"
-        >
-          <div class="min-w-0">
-            <div class="text-[10px] uppercase tracking-[0.16em] text-muted/70">активный узел</div>
-            <div class="mt-1 truncate text-[13.5px] text-white/90">
-              {{ node?.name || 'узел не выбран' }}
-            </div>
-            <div class="mt-0.5 truncate text-[11px] text-muted">
-              {{ node ? `${node.type} · ${node.host}:${node.port}` : 'добавь подписку, чтобы начать' }}
-            </div>
-          </div>
-          <div class="ml-4 shrink-0 text-right">
-            <div class="text-[13px]" :class="delayTone(node?.delay ?? -1)">
-              {{ delayLabel(node?.delay ?? -1) }}
-            </div>
-            <div class="mt-0.5 text-[11px] text-muted/60 group-hover:text-lilac">сменить →</div>
-          </div>
-        </button>
-      </div>
-
-      <div class="mt-3 grid w-full grid-cols-3 gap-3">
-        <div class="rounded-xl border border-line/80 bg-panel/50 px-3.5 py-3">
-          <div class="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted/70">
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-              <path d="M6 1.5v9M2.5 7 6 10.5 9.5 7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-            </svg>
-            приём
-          </div>
-          <div class="mt-1.5 text-[15px] tabular-nums text-white/90">{{ fmtSpeed(store.traffic.down) }}</div>
-        </div>
-        <div class="rounded-xl border border-line/80 bg-panel/50 px-3.5 py-3">
-          <div class="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted/70">
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-              <path d="M6 10.5v-9M2.5 5 6 1.5 9.5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-            </svg>
-            отдача
-          </div>
-          <div class="mt-1.5 text-[15px] tabular-nums text-white/90">{{ fmtSpeed(store.traffic.up) }}</div>
-        </div>
-        <div class="rounded-xl border border-line/80 bg-panel/50 px-3.5 py-3">
-          <div class="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted/70">
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-              <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.2" />
-              <path d="M6 3.5V6l1.8 1.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-            </svg>
-            сессия
-          </div>
-          <div class="mt-1.5 text-[15px] tabular-nums text-white/90">{{ store.running ? uptime : '—' }}</div>
-        </div>
-      </div>
-
-      <div
-        v-if="store.error || store.state.lastError"
-        class="mt-3 w-full rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-[12px] text-rose-300"
-      >
-        {{ store.error || store.state.lastError }}
-      </div>
-
-      <p v-if="!store.nodes.length" class="mt-4 text-center text-[12px] text-muted">
-        Профилей пока нет —
-        <button class="text-lilac underline-offset-2 hover:underline" @click="store.tab = 'servers'">
-          добавь подписку
-        </button>
-      </p>
+  <section class="relative h-full overflow-hidden">
+    <!-- Фоновые лучи света LightRays -->
+    <div class="pointer-events-none absolute inset-0">
+      <LightRays
+        rays-origin="top-center"
+        :rays-color="raysColor"
+        :rays-speed="0.8"
+        :light-spread="0.55"
+        :ray-length="2.8"
+        :glow="0.55"
+        :haze="0.25"
+        :opacity="store.running ? 0.85 : 0.65"
+        follow-mouse
+        :mouse-influence="0.1"
+      />
     </div>
+
+    <div
+      class="relative z-10 grid h-full w-full grid-cols-1 gap-5 px-6 py-5"
+      :class="showLocations ? 'md:grid-cols-[1fr_290px]' : ''"
+    >
+      <!-- Левая колонка: статус, кнопка подключения и метрики -->
+      <div class="flex min-h-0 flex-col justify-between">
+        <div class="flex items-center justify-between pl-8">
+          <div class="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 backdrop-blur-xl">
+            <span
+              class="h-2 w-2 rounded-full transition-colors duration-300"
+              :class="
+                store.running
+                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
+                  : store.connecting
+                    ? 'animate-pulse bg-amber-400'
+                    : 'bg-white/35'
+              "
+            />
+            <span class="text-[12px] font-medium tracking-tight text-white/90">
+              {{
+                store.connecting
+                  ? 'Подключение…'
+                  : store.running
+                    ? 'Соединение защищено'
+                    : 'Не защищено'
+              }}
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div
+              v-if="node"
+              class="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11.5px] text-white/70 backdrop-blur-xl"
+            >
+              <img
+                v-if="detectCountryCode(node.name, (node as any).country) && detectCountryCode(node.name, (node as any).country) !== 'auto'"
+                :src="`https://flagcdn.com/w40/${detectCountryCode(node.name, (node as any).country)}.png`"
+                class="h-3.5 w-5 rounded-[3px] object-cover"
+                alt=""
+              />
+              <span>{{ cleanNodeName(node.name) }} · <span :class="delayTone(node.delay)">{{ delayLabel(node.delay) }}</span></span>
+            </div>
+            <button
+              class="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 backdrop-blur-xl transition hover:border-white/25 hover:text-white"
+              :title="showLocations ? 'Скрыть локации' : 'Показать локации'"
+              @click="showLocations = !showLocations"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <rect x="2" y="2.5" width="12" height="11" rx="2.5" stroke="currentColor" stroke-width="1.2" />
+                <path d="M10 2.5v11" stroke="currentColor" stroke-width="1.2" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="store.configStale"
+          class="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 backdrop-blur-xl"
+        >
+          <span class="text-[12px] text-amber-100/90">Подписка обновилась — переподключитесь</span>
+          <button
+            class="shrink-0 rounded-full bg-amber-300/20 px-3 py-1 text-[11px] font-medium text-amber-100 transition hover:bg-amber-300/30 disabled:opacity-50"
+            :disabled="store.busy"
+            @click="store.reconnect()"
+          >
+            Обновить
+          </button>
+        </div>
+
+        <!-- Центральная кнопка подключения в стиле iOS -->
+        <div class="flex flex-1 flex-col items-center justify-center py-6">
+          <div
+            class="relative flex items-center justify-center rounded-full p-2.5 transition-all duration-500"
+            :class="
+              store.running
+                ? 'bg-emerald-400/[0.06] shadow-[0_0_80px_rgba(16,185,129,0.22)] ring-1 ring-emerald-400/20'
+                : 'bg-white/[0.02] shadow-[0_0_70px_rgba(255,255,255,0.06)] ring-1 ring-white/[0.07]'
+            "
+          >
+            <button
+              class="group relative flex h-44 w-44 flex-col items-center justify-center rounded-full border bg-gradient-to-b transition-all duration-300 active:scale-[0.96] disabled:opacity-50"
+              :class="
+                store.running
+                  ? 'border-emerald-300/45 from-emerald-400/25 to-emerald-500/10 text-emerald-50 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)] hover:from-emerald-400/35 hover:to-emerald-500/15'
+                  : 'border-white/20 from-white/[0.12] to-white/[0.03] text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.22)] backdrop-blur-2xl hover:border-white/35 hover:from-white/[0.18] hover:to-white/[0.05]'
+              "
+              :disabled="store.busy"
+              @click="store.toggle()"
+            >
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" class="mb-2.5 transition-transform duration-300 group-hover:scale-105">
+                <path
+                  d="M12 3v8M18.36 6.64a9 9 0 1 1-12.73 0"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span class="text-[14.5px] font-semibold tracking-tight">
+                {{
+                  store.connecting
+                    ? 'Подключение…'
+                    : store.running
+                      ? 'Отключить'
+                      : 'Подключить'
+                }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Метрики -->
+        <div class="mx-auto grid w-full max-w-[540px] grid-cols-3 gap-3">
+          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-xl">
+            <div class="text-[10px] font-medium uppercase tracking-[0.12em] text-white/40">Приём</div>
+            <div class="mt-1 text-[14px] font-medium tabular-nums text-white/90">
+              {{ fmtSpeed(store.traffic.down) }}
+            </div>
+          </div>
+          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-xl">
+            <div class="text-[10px] font-medium uppercase tracking-[0.12em] text-white/40">Отдача</div>
+            <div class="mt-1 text-[14px] font-medium tabular-nums text-white/90">
+              {{ fmtSpeed(store.traffic.up) }}
+            </div>
+          </div>
+          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-xl">
+            <div class="text-[10px] font-medium uppercase tracking-[0.12em] text-white/40">Сессия</div>
+            <div class="mt-1 text-[14px] font-medium tabular-nums text-white/90">
+              {{ store.running ? uptime : '—' }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Кнопка открытия проверки IP и спидтеста -->
+        <div class="mx-auto mt-2.5 flex w-full max-w-[540px] items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-2.5 backdrop-blur-xl">
+          <div class="flex min-w-0 items-center gap-2.5">
+            <img
+              v-if="ipInfo?.countryCode"
+              :src="`https://flagcdn.com/w40/${ipInfo.countryCode.toLowerCase()}.png`"
+              class="h-3.5 w-5 shrink-0 rounded-[3px] object-cover"
+              alt=""
+            />
+            <div class="min-w-0">
+              <div class="truncate text-[12px] font-medium text-white/90">
+                {{ ipInfo ? `${ipInfo.ip} · ${ipInfo.country}` : 'Проверка IP и скорости' }}
+              </div>
+              <div v-if="ipInfo?.isp" class="truncate text-[10.5px] text-white/45">
+                {{ ipInfo.isp }}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2.5">
+            <span v-if="speedMbps !== null" class="text-[12px] font-semibold tabular-nums text-emerald-300">
+              {{ speedMbps.toFixed(1) }} Мбит/с
+            </span>
+            <button
+              class="rounded-full border border-white/12 bg-white/[0.08] px-3.5 py-1 text-[11.5px] font-medium text-white/90 transition hover:bg-white/[0.15]"
+              @click="showNetModal = true"
+            >
+              Открыть
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Правая колонка: список серверов -->
+      <aside
+        v-if="showLocations"
+        class="flex min-h-0 flex-col rounded-3xl border border-white/[0.08] bg-white/[0.04] p-4 backdrop-blur-2xl"
+      >
+        <div class="flex items-center justify-between px-1 pb-3">
+          <h2 class="text-[13px] font-semibold tracking-tight text-white/90">Локации</h2>
+          <div class="flex items-center gap-1.5">
+            <button
+              v-if="store.activeProfile?.subUrl"
+              class="flex h-6 w-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/60 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+              title="Обновить подписку"
+              :disabled="store.busy || refreshing"
+              @click="handleRefresh"
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" :class="refreshing ? 'animate-spin' : ''">
+                <path
+                  d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65M13.5 2.5v2.75h-2.75"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              v-if="store.nodes.length"
+              class="flex h-6 w-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/60 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+              title="Проверить пинг"
+              :disabled="store.busy || pinging"
+              @click="handlePing"
+            >
+              <svg v-if="pinging" width="12" height="12" viewBox="0 0 16 16" fill="none" class="animate-spin">
+                <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.25" />
+                <path d="M13.5 8a5.5 5.5 0 0 0-5.5-5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+              <svg v-else width="12" height="12" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M9 1.5 3.5 9h4.5l-1 5.5L12.5 7H8l1-5.5Z"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              v-if="store.activeProfile"
+              class="flex h-6 w-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/50 transition hover:border-rose-400/40 hover:text-rose-400 disabled:opacity-40"
+              title="Удалить подписку"
+              :disabled="store.busy"
+              @click="handleRemoveProfile"
+            >
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M2.5 4.5h11M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4.5 4.5l.7 8.2a1 1 0 0 0 1 .9h3.6a1 1 0 0 0 1-.9l.7-8.2"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              class="ml-1 text-[11.5px] text-white/45 transition-colors hover:text-white/80"
+              @click="store.tab = 'servers'"
+            >
+              Все ({{ store.nodes.length }})
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="actionMsg"
+          class="mb-2 rounded-xl border px-3 py-1.5 text-center text-[11.5px] font-medium transition-all"
+          :class="
+            actionMsg.ok
+              ? 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300'
+              : 'border-red-400/20 bg-red-400/10 text-red-300'
+          "
+        >
+          {{ actionMsg.text }}
+        </div>
+
+        <div v-if="!store.nodes.length" class="flex flex-1 flex-col items-center justify-center text-center">
+          <p class="text-[12.5px] text-white/50">Нет доступных серверов</p>
+          <button
+            class="mt-3 rounded-full bg-white/10 px-4 py-1.5 text-[12px] text-white/85 transition hover:bg-white/15"
+            @click="store.tab = 'servers'"
+          >
+            Добавить подписку
+          </button>
+        </div>
+
+        <div v-else class="flex-1 space-y-1.5 overflow-y-auto pr-1">
+          <button
+            v-for="n in store.nodes"
+            :key="n.tag"
+            class="flex w-full items-center justify-between rounded-2xl px-3 py-2.5 text-left transition-all duration-200"
+            :class="
+              n.tag === node?.tag
+                ? 'bg-white/[0.12] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]'
+                : 'text-white/75 hover:bg-white/[0.06]'
+            "
+            @click="store.selectNode(n.tag)"
+          >
+            <div class="flex min-w-0 items-center gap-2.5 pr-2">
+              <span
+                v-if="detectCountryCode(n.name, (n as any).country) === 'auto'"
+                class="flex h-4 w-5 shrink-0 items-center justify-center text-[13px]"
+              >🚀</span>
+              <img
+                v-else-if="detectCountryCode(n.name, (n as any).country)"
+                :src="`https://flagcdn.com/w40/${detectCountryCode(n.name, (n as any).country)}.png`"
+                class="h-4 w-5 shrink-0 rounded-[3px] object-cover"
+                alt=""
+              />
+              <span v-else class="flex h-4 w-5 shrink-0 items-center justify-center text-[12px] text-white/50">🌐</span>
+              <div class="min-w-0">
+                <div class="truncate text-[12.5px] font-medium">{{ cleanNodeName(n.name) }}</div>
+                <div
+                  class="mt-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide"
+                  :class="stackTone()"
+                >
+                  {{ formatStack(n) }}
+                </div>
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center gap-1.5 text-[11.5px] tabular-nums" :class="delayTone(n.delay)">
+              <span
+                v-if="pinging"
+                class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-[1.5px] border-white/20 border-t-white/80 align-middle"
+              />
+              <template v-else>
+                <svg
+                  v-if="(pingDisplay === 'dot' || pingDisplay === 'both') && n.delay >= 0"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  :class="n.delay < 350 ? 'text-emerald-400' : 'text-amber-400'"
+                >
+                  <path
+                    d="M3.5 8.5 6.5 11.5 12.5 4.5"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <svg
+                  v-else-if="(pingDisplay === 'dot' || pingDisplay === 'both') && n.delay < 0"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  class="text-red-400"
+                >
+                  <path
+                    d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <span v-if="pingDisplay === 'ms' || pingDisplay === 'both'">{{ delayLabel(n.delay) }}</span>
+              </template>
+            </div>
+          </button>
+        </div>
+      </aside>
+    </div>
+    <!-- Всплывающее окно проверки IP и скорости -->
+    <Transition name="fade">
+      <div
+        v-if="showNetModal"
+        class="absolute inset-0 z-40 flex items-center justify-center bg-black/60 p-6 backdrop-blur-lg"
+        @click.self="showNetModal = false"
+      >
+        <div class="w-full max-w-[430px] rounded-[28px] border border-white/[0.12] bg-gradient-to-b from-[#131319]/95 to-[#09090c]/95 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.05] backdrop-blur-2xl">
+          <div class="flex items-start justify-between pb-5">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h3 class="text-[16px] font-semibold tracking-tight text-white">Проверка сети</h3>
+                <span
+                  class="rounded-full px-2.5 py-0.5 text-[10.5px] font-medium"
+                  :class="
+                    store.running
+                      ? 'bg-emerald-400/15 text-emerald-300'
+                      : 'bg-white/[0.07] text-white/55'
+                  "
+                >
+                  {{ store.running ? 'Через VPN' : 'Напрямую' }}
+                </span>
+              </div>
+              <p class="mt-1 text-[12px] text-white/45">Внешний адрес и реальная скорость канала</p>
+            </div>
+            <button
+              class="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 transition hover:bg-white/[0.12] hover:text-white"
+              @click="showNetModal = false"
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Блок IP -->
+          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+            <div class="flex items-center justify-between">
+              <span class="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40">Внешний IP</span>
+              <button
+                class="rounded-full bg-white px-3.5 py-1 text-[11.5px] font-semibold text-[#050506] shadow-sm transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-50"
+                :disabled="checkingIP"
+                @click="handleCheckIP"
+              >
+                {{ checkingIP ? 'Проверка…' : 'Проверить' }}
+              </button>
+            </div>
+            <div v-if="ipInfo" class="mt-3.5 flex items-center gap-3.5">
+              <img
+                v-if="ipInfo.countryCode"
+                :src="`https://flagcdn.com/w40/${ipInfo.countryCode.toLowerCase()}.png`"
+                class="h-6 w-8 shrink-0 rounded-[5px] object-cover ring-1 ring-white/15"
+                alt=""
+              />
+              <div class="min-w-0">
+                <div class="text-[16px] font-semibold tabular-nums tracking-tight text-white">{{ ipInfo.ip }}</div>
+                <div class="truncate text-[12.5px] text-white/70">
+                  {{ ipInfo.country }}{{ ipInfo.city ? `, ${ipInfo.city}` : '' }}
+                </div>
+                <div v-if="ipInfo.isp" class="truncate text-[11px] text-white/40">{{ ipInfo.isp }}</div>
+              </div>
+            </div>
+            <div v-else class="mt-3 text-[12.5px] leading-relaxed text-white/45">
+              Нажмите «Проверить», чтобы узнать текущий IP и страну
+            </div>
+          </div>
+
+          <!-- Блок Спидтеста в стиле Speedtest Ookla -->
+          <div class="mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+            <div class="flex items-center justify-between">
+              <span class="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40">Скорость загрузки</span>
+              <button
+                class="rounded-full bg-white px-3.5 py-1 text-[11.5px] font-semibold text-[#050506] shadow-sm transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-50"
+                :disabled="testingSpeed"
+                @click="handleSpeedTest"
+              >
+                {{ testingSpeed ? 'Замер…' : 'Замерить' }}
+              </button>
+            </div>
+
+            <div class="relative mt-2 flex flex-col items-center justify-center">
+              <svg class="h-32 w-52 overflow-visible" viewBox="0 0 200 120">
+                <defs>
+                  <linearGradient id="ookla-arc" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#38bdf8" />
+                    <stop offset="55%" stop-color="#34d399" />
+                    <stop offset="100%" stop-color="#a7f3d0" />
+                  </linearGradient>
+                </defs>
+                <!-- Фоновая дуга -->
+                <path
+                  d="M 24 104 A 80 80 0 1 1 176 104"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.08)"
+                  stroke-width="10"
+                  stroke-linecap="round"
+                />
+                <!-- Заполняющаяся дуга -->
+                <path
+                  d="M 24 104 A 80 80 0 1 1 176 104"
+                  fill="none"
+                  stroke="url(#ookla-arc)"
+                  stroke-width="10"
+                  stroke-linecap="round"
+                  stroke-dasharray="345"
+                  :stroke-dashoffset="345 - 345 * Math.min(1, (speedMbps ?? 0) / 200)"
+                  class="transition-all duration-700 ease-out"
+                />
+              </svg>
+              <div class="absolute bottom-2 flex flex-col items-center">
+                <span class="text-[30px] font-semibold tabular-nums leading-none tracking-tight text-white">
+                  {{ speedMbps !== null ? speedMbps.toFixed(1) : '—' }}
+                </span>
+                <span class="mt-1 text-[11px] font-medium text-white/45">Мбит/с</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- Центральная gooey-анимация при обновлении или пинге -->
+    <Transition name="fade">
+      <div
+        v-if="refreshing || pinging"
+        class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/35 backdrop-blur-sm"
+      >
+        <div class="flex flex-col items-center gap-3 rounded-3xl border border-white/10 bg-[#0a0a0d]/85 px-7 py-5 shadow-2xl backdrop-blur-2xl">
+          <svg class="h-10 w-24" viewBox="0 0 120 44">
+            <defs>
+              <filter id="kary-gooey">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="blur" />
+                <feColorMatrix
+                  in="blur"
+                  mode="matrix"
+                  values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
+                  result="goo"
+                />
+              </filter>
+            </defs>
+            <g filter="url(#kary-gooey)" fill="#ffffff">
+              <circle cx="60" cy="22" r="8">
+                <animate attributeName="cx" values="38;82;38" dur="1.5s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="60" cy="22" r="8">
+                <animate attributeName="cx" values="82;38;82" dur="1.5s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="60" cy="22" r="5.5" />
+            </g>
+          </svg>
+          <span class="text-[12.5px] font-medium tracking-tight text-white/85">
+            {{ refreshing ? 'Обновление подписки…' : 'Проверка серверов…' }}
+          </span>
+        </div>
+      </div>
+    </Transition>
   </section>
 </template>

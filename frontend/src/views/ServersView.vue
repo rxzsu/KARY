@@ -63,6 +63,14 @@ async function pick(tag: string) {
         </div>
         <div class="flex gap-2">
           <button
+            v-if="store.activeProfile"
+            class="rounded-lg border border-rose-500/30 px-3 py-1.5 text-[12px] text-rose-300/90 transition-colors hover:bg-rose-500/15 disabled:opacity-40"
+            :disabled="store.busy"
+            @click="store.removeProfile(store.activeProfile.id)"
+          >
+            Удалить
+          </button>
+          <button
             class="rounded-lg border border-line px-3 py-1.5 text-[12px] text-muted transition-colors hover:border-brand/50 hover:text-white disabled:opacity-40"
             :disabled="store.busy || !store.nodes.length"
             @click="store.pingAll()"
@@ -70,7 +78,7 @@ async function pick(tag: string) {
             {{ store.busy ? 'проверяю…' : 'Пинг' }}
           </button>
           <button
-            class="brand-gradient rounded-lg px-3.5 py-1.5 text-[12px] font-medium text-white transition-opacity hover:opacity-90"
+            class="rounded-lg bg-white px-3.5 py-1.5 text-[12px] font-semibold text-[#050506] transition-opacity hover:bg-white/90"
             @click="showImport = true"
           >
             Добавить
