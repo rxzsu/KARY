@@ -9,3 +9,6 @@
 *.ttf binary
 *.woff binary
 *.woff2 binary
+
+# Wails platform scaffolds are not project code; keep them out of language stats.
+build/** linguist-vendored
