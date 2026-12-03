@@ -45,6 +45,7 @@ export function CheckIP(): $CancellablePromise<$models.IPInfo> {
 
 /**
  * CheckUpdate checks GitHub Releases for a newer version of KARY.
+ * When BetaChannel is enabled, pre-releases are also included.
  */
 export function CheckUpdate(): $CancellablePromise<$models.UpdateInfo> {
     return $Call.ByID(2721282167).then(($result: any) => {

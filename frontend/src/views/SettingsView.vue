@@ -8,6 +8,7 @@ const sysProxy = ref(store.settings.systemProxy)
 const autostart = ref(store.settings.launchAtLogin)
 const pingMethod = ref((store.settings as any).pingMethod || 'proxy_get')
 const pingDisplay = ref((store.settings as any).pingDisplay || 'ms')
+const betaChannel = ref(Boolean((store.settings as any).betaChannel))
 const saved = ref('')
 const failed = ref(false)
 
@@ -19,6 +20,7 @@ watch(
     autostart.value = s.launchAtLogin
     pingMethod.value = (s as any).pingMethod || 'proxy_get'
     pingDisplay.value = (s as any).pingDisplay || 'ms'
+    betaChannel.value = Boolean((s as any).betaChannel)
   },
   { deep: true },
 )
@@ -33,6 +35,7 @@ async function save() {
       launchAtLogin: autostart.value,
       pingMethod: pingMethod.value,
       pingDisplay: pingDisplay.value,
+      betaChannel: betaChannel.value,
     } as any)
     saved.value = 'Сохранено'
   } catch (e: any) {
@@ -174,13 +177,22 @@ async function save() {
       <div class="mt-5">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Другое</div>
         <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
-          <button
-            class="flex w-full items-center justify-between px-4 py-3.5 text-left text-[13px] font-medium text-white/90 transition hover:bg-white/[0.04]"
-            @click="store.startWelcome()"
-          >
-            <span>Показать стартовый экран</span>
-            <span class="text-white/35">›</span>
-          </button>
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Бета-версии (Pre-release)</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">получать тестовые сборки до выхода стабильного релиза</div>
+            </div>
+            <button
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="betaChannel ? 'bg-emerald-500' : 'bg-white/15'"
+              @click="betaChannel = !betaChannel"
+            >
+              <span
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                :class="betaChannel ? 'left-[22px]' : 'left-0.5'"
+              />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -190,7 +202,7 @@ async function save() {
         <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[12.5px]">
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-white/50">Версия</span>
-            <span class="text-white/90">{{ store.info.appVersion || '0.1.0' }}</span>
+            <span class="text-white/90">{{ store.info.appVersion || '2026.12.03' }}</span>
           </div>
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-white/50">Ядро</span>

@@ -31,16 +31,5 @@ const items: { id: Tab; label: string; path: string }[] = [
         {{ item.label }}
       </button>
     </nav>
-
-    <div class="mt-auto px-2 pt-3 text-[11px] leading-relaxed text-muted/70">
-      <div class="flex items-center justify-between">
-        <span>ядро</span>
-        <span class="text-white/50">sing-box {{ store.state.coreVersion }}</span>
-      </div>
-      <div class="flex items-center justify-between">
-        <span>порт</span>
-        <span class="text-white/50">{{ store.state.mixedPort }}</span>
-      </div>
-    </div>
   </aside>
 </template>

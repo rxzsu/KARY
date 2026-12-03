@@ -235,6 +235,7 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	}
 	m.settings.SystemProxy = patch.SystemProxy
 	m.settings.LaunchAtLogin = patch.LaunchAtLogin
+	m.settings.BetaChannel = patch.BetaChannel
 	if patch.PingMethod != "" {
 		m.settings.PingMethod = patch.PingMethod
 	}
