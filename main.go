@@ -47,7 +47,7 @@ func main() {
 	}
 
 	svc := NewCoreService(mgr)
-	svc.StartAutoUpdate()
+	svc.startAutoUpdate()
 
 	app = application.New(application.Options{
 		Name:        "KARY",
@@ -82,6 +82,6 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Printf("app: %v", err)
 	}
-	svc.StopAutoUpdate()
+	svc.stopAutoUpdate()
 	mgr.Shutdown()
 }

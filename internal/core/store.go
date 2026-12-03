@@ -103,8 +103,12 @@ func (s *Store) SaveProfiles(list []Profile) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	stored := make([]Profile, len(list))
-	copy(stored, list)
-	for i := range stored {
+	for i := range list {
+		stored[i] = list[i]
+		stored[i].Nodes = append([]Node(nil), list[i].Nodes...)
+		for j := range stored[i].Nodes {
+			stored[i].Nodes[j].Delay = -1
+		}
 		enc, err := protectSecret(stored[i].AgeKey)
 		if err != nil {
 			return fmt.Errorf("age-ключ профиля %s: %w", stored[i].ID, err)

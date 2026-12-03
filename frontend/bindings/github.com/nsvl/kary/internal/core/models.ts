@@ -33,6 +33,8 @@ export interface Node {
 
     /**
      * Delay is the last measured latency in ms, -1 when unknown.
+     * It is exposed to the UI but Store strips it before writing profiles.json,
+     * since a measurement from a previous run is stale.
      */
     "delay": number;
 }

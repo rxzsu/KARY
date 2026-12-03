@@ -28,9 +28,9 @@ func NewCoreService(mgr *core.Manager) *CoreService {
 	return &CoreService{mgr: mgr}
 }
 
-// StartAutoUpdate refreshes subscriptions once a minute when their
+// startAutoUpdate refreshes subscriptions once a minute when their
 // profile-update-interval has elapsed. Safe to call more than once.
-func (s *CoreService) StartAutoUpdate() {
+func (s *CoreService) startAutoUpdate() {
 	s.autoMu.Lock()
 	if s.autoCancel != nil {
 		s.autoMu.Unlock()
@@ -55,8 +55,8 @@ func (s *CoreService) StartAutoUpdate() {
 	}()
 }
 
-// StopAutoUpdate stops the background checker.
-func (s *CoreService) StopAutoUpdate() {
+// stopAutoUpdate stops the background checker.
+func (s *CoreService) stopAutoUpdate() {
 	s.autoMu.Lock()
 	defer s.autoMu.Unlock()
 	if s.autoCancel != nil {
