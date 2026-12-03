@@ -13,8 +13,9 @@ type Node struct {
 	// nodes that came from JSON subscriptions survive a restart.
 	Outbound map[string]any `json:"outbound,omitempty"`
 	// Delay is the last measured latency in ms, -1 when unknown.
-	// It is intentionally not persisted: a measurement from a previous run is stale.
-	Delay int `json:"-"`
+	// It is exposed to the UI but Store strips it before writing profiles.json,
+	// since a measurement from a previous run is stale.
+	Delay int `json:"delay"`
 }
 
 // RouteRule is a routing rule converted from Clash syntax or entered manually.

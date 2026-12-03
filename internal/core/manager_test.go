@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -274,6 +275,32 @@ func TestSaveProfileMarksConfigStaleWhenRunning(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no config-stale event: %v", events)
+	}
+}
+
+func TestSaveProfilesStripsDelayWithoutMutatingInput(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes[0].Delay = 321
+	profile := Profile{ID: "p", Name: "p", Nodes: nodes}
+
+	if err := store.SaveProfiles([]Profile{profile}); err != nil {
+		t.Fatal(err)
+	}
+	if profile.Nodes[0].Delay != 321 {
+		t.Fatal("SaveProfiles mutated the caller's nodes")
+	}
+
+	raw, err := os.ReadFile(store.Path("profiles.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"delay":321`) {
+		t.Fatal("stale delay was persisted")
 	}
 }
 
