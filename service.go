@@ -9,6 +9,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -395,6 +398,101 @@ func (s *CoreService) CheckIP() (IPInfo, error) {
 		City:        res.City,
 		ISP:         res.ISP,
 	}, nil
+}
+
+type UpdateInfo struct {
+	Available   bool   `json:"available"`
+	Version     string `json:"version"`
+	Notes       string `json:"notes"`
+	DownloadURL string `json:"downloadUrl"`
+}
+
+// CheckUpdate checks GitHub Releases for a newer version of KARY.
+func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
+	client := s.proxyHTTPClient(8 * time.Second)
+	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/repos/rxzsu/KARY/releases/latest", nil)
+	if err != nil {
+		return UpdateInfo{}, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "KARY/"+AppVersion)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return UpdateInfo{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return UpdateInfo{}, fmt.Errorf("github api: %s", resp.Status)
+	}
+
+	var rel struct {
+		TagName string `json:"tag_name"`
+		Body    string `json:"body"`
+		Assets  []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+		return UpdateInfo{}, err
+	}
+
+	latest := strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v")
+	if latest == "" || latest == AppVersion {
+		return UpdateInfo{Available: false, Version: AppVersion}, nil
+	}
+
+	var dlURL string
+	for _, a := range rel.Assets {
+		if strings.EqualFold(a.Name, "KARY-Setup.exe") {
+			dlURL = a.BrowserDownloadURL
+			break
+		}
+	}
+	if dlURL == "" && len(rel.Assets) > 0 {
+		dlURL = rel.Assets[0].BrowserDownloadURL
+	}
+
+	return UpdateInfo{
+		Available:   dlURL != "",
+		Version:     latest,
+		Notes:       strings.TrimSpace(rel.Body),
+		DownloadURL: dlURL,
+	}, nil
+}
+
+// ApplyUpdate downloads the installer from downloadURL, launches it, and quits the app.
+func (s *CoreService) ApplyUpdate(downloadURL string) error {
+	if downloadURL == "" {
+		return fmt.Errorf("пустая ссылка на обновление")
+	}
+	client := s.proxyHTTPClient(60 * time.Second)
+	resp, err := client.Get(downloadURL)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("ошибка скачивания: %s", resp.Status)
+	}
+
+	tmpPath := filepath.Join(os.TempDir(), "KARY-Setup-Update.exe")
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, resp.Body); err != nil {
+		_ = f.Close()
+		return err
+	}
+	_ = f.Close()
+
+	if err := exec.Command(tmpPath).Start(); err != nil {
+		return err
+	}
+	s.QuitApp()
+	return nil
 }
 
 // SpeedTest downloads a test payload (through the VPN when running), emits live Mbps progress, and returns final Mbps.

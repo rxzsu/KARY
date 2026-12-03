@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -21,15 +21,35 @@ import * as $models from "./models.js";
 /**
  * AppInfo returns static metadata for the about screen.
  */
-export function AppInfo(): $CancellablePromise<{ [_ in string]?: string } | null> {
-    return $Call.ByID(1803731669);
+export function AppInfo(): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(1803731669).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+/**
+ * ApplyUpdate downloads the installer from downloadURL, launches it, and quits the app.
+ */
+export function ApplyUpdate(downloadURL: string): $CancellablePromise<void> {
+    return $Call.ByID(4167257935, downloadURL);
 }
 
 /**
  * CheckIP fetches the current public IP and location (through the VPN when running).
  */
 export function CheckIP(): $CancellablePromise<$models.IPInfo> {
-    return $Call.ByID(2545424303);
+    return $Call.ByID(2545424303).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
+ * CheckUpdate checks GitHub Releases for a newer version of KARY.
+ */
+export function CheckUpdate(): $CancellablePromise<$models.UpdateInfo> {
+    return $Call.ByID(2721282167).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 export function Connect(): $CancellablePromise<void> {
@@ -41,41 +61,57 @@ export function Disconnect(): $CancellablePromise<void> {
 }
 
 export function GetActiveProfile(): $CancellablePromise<core$0.Profile | null> {
-    return $Call.ByID(326537353);
+    return $Call.ByID(326537353).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
 
-export function GetLogs(): $CancellablePromise<core$0.LogEntry[] | null> {
-    return $Call.ByID(3735944905);
+export function GetLogs(): $CancellablePromise<core$0.LogEntry[]> {
+    return $Call.ByID(3735944905).then(($result: any) => {
+        return $$createType6($result);
+    });
 }
 
-export function GetProfiles(): $CancellablePromise<core$0.Profile[] | null> {
-    return $Call.ByID(142524476);
+export function GetProfiles(): $CancellablePromise<core$0.Profile[]> {
+    return $Call.ByID(142524476).then(($result: any) => {
+        return $$createType7($result);
+    });
 }
 
 export function GetSettings(): $CancellablePromise<core$0.Settings> {
-    return $Call.ByID(382042735);
+    return $Call.ByID(382042735).then(($result: any) => {
+        return $$createType8($result);
+    });
 }
 
 export function GetState(): $CancellablePromise<core$0.State> {
-    return $Call.ByID(3428047519);
+    return $Call.ByID(3428047519).then(($result: any) => {
+        return $$createType9($result);
+    });
 }
 
 /**
  * ImportLinks accepts pasted share links (one per line) as a local profile.
  */
 export function ImportLinks(text: string, name: string, ageKey: string): $CancellablePromise<core$0.Profile> {
-    return $Call.ByID(3691389196, text, name, ageKey);
+    return $Call.ByID(3691389196, text, name, ageKey).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
  * ImportSubscription downloads a subscription URL and stores it as a profile.
  */
 export function ImportSubscription(link: string, name: string, ageKey: string): $CancellablePromise<core$0.Profile> {
-    return $Call.ByID(647969046, link, name, ageKey);
+    return $Call.ByID(647969046, link, name, ageKey).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
-export function PingNodes(): $CancellablePromise<core$0.Node[] | null> {
-    return $Call.ByID(4207349091);
+export function PingNodes(): $CancellablePromise<core$0.Node[]> {
+    return $Call.ByID(4207349091).then(($result: any) => {
+        return $$createType11($result);
+    });
 }
 
 export function QuitApp(): $CancellablePromise<void> {
@@ -86,7 +122,9 @@ export function QuitApp(): $CancellablePromise<void> {
  * RefreshProfile re-downloads an existing subscription.
  */
 export function RefreshProfile(id: string, ageKey: string): $CancellablePromise<core$0.Profile> {
-    return $Call.ByID(567494862, id, ageKey);
+    return $Call.ByID(567494862, id, ageKey).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 export function RemoveProfile(id: string): $CancellablePromise<void> {
@@ -94,7 +132,9 @@ export function RemoveProfile(id: string): $CancellablePromise<void> {
 }
 
 export function SaveSettings(patch: core$0.Settings): $CancellablePromise<core$0.Settings> {
-    return $Call.ByID(3368387014, patch);
+    return $Call.ByID(3368387014, patch).then(($result: any) => {
+        return $$createType8($result);
+    });
 }
 
 export function SelectNode(tag: string): $CancellablePromise<void> {
@@ -113,7 +153,9 @@ export function SpeedTest(): $CancellablePromise<number> {
 }
 
 export function Toggle(): $CancellablePromise<core$0.State> {
-    return $Call.ByID(2818338534);
+    return $Call.ByID(2818338534).then(($result: any) => {
+        return $$createType9($result);
+    });
 }
 
 export function UseProfile(id: string): $CancellablePromise<void> {
@@ -140,3 +182,17 @@ export function WindowMinimise(): $CancellablePromise<void> {
 export function WindowToggleMaximise(): $CancellablePromise<void> {
     return $Call.ByID(1000385453);
 }
+
+// Private type creation functions
+const $$createType0 = $Create.Map($Create.Any, $Create.Any);
+const $$createType1 = $models.IPInfo.createFrom;
+const $$createType2 = $models.UpdateInfo.createFrom;
+const $$createType3 = core$0.Profile.createFrom;
+const $$createType4 = $Create.Nullable($$createType3);
+const $$createType5 = core$0.LogEntry.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $Create.Array($$createType3);
+const $$createType8 = core$0.Settings.createFrom;
+const $$createType9 = core$0.State.createFrom;
+const $$createType10 = core$0.Node.createFrom;
+const $$createType11 = $Create.Array($$createType10);
