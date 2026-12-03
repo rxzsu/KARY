@@ -113,12 +113,9 @@ func (s *InstallerService) Install(dir string, desktopShortcut bool) error {
 	}
 
 	s.emitProgress(90, "Создание ярлыков…")
-	startMenu := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "KARY.lnk")
-	_ = createShortcut(target, startMenu)
+	_ = createShortcut(target, "Programs", "KARY.lnk")
 	if desktopShortcut {
-		home, _ := os.UserHomeDir()
-		desktop := filepath.Join(home, "Desktop", "KARY.lnk")
-		_ = createShortcut(target, desktop)
+		_ = createShortcut(target, "Desktop", "KARY.lnk")
 	}
 
 	if k, _, err := registry.CreateKey(registry.CURRENT_USER, `Software\KARY`, registry.SET_VALUE); err == nil {
@@ -149,12 +146,14 @@ func (s *InstallerService) emitProgress(pct int, text string) {
 	}
 }
 
-func createShortcut(target, lnkPath string) error {
+func createShortcut(target, specialFolder, name string) error {
 	ps := fmt.Sprintf(
-		`$s=(New-Object -COM WScript.Shell).CreateShortcut('%s');$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.Save()`,
-		strings.ReplaceAll(lnkPath, "'", "''"),
+		`$dir=[Environment]::GetFolderPath('%s'); if ($dir) { $lnk=Join-Path $dir '%s'; $s=(New-Object -COM WScript.Shell).CreateShortcut($lnk); $s.TargetPath='%s'; $s.WorkingDirectory='%s'; $s.IconLocation='%s,0'; $s.Save() }`,
+		specialFolder,
+		strings.ReplaceAll(name, "'", "''"),
 		strings.ReplaceAll(target, "'", "''"),
 		strings.ReplaceAll(filepath.Dir(target), "'", "''"),
+		strings.ReplaceAll(target, "'", "''"),
 	)
 	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
