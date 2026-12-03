@@ -6,8 +6,8 @@ import { useCore } from '../stores/core'
 const emit = defineEmits<{ (e: 'done'): void }>()
 const store = useCore()
 
-// 0 — тёмный экран, 1 — тонкая линия, 2 — линия уходит вглубь и становится куполом,
-// 3 — название, 4 — форма.
+// 0 — тёмный экран, 2 — медленно рисуется светящийся горизонт,
+// 3 — название, 4 — форма. Простой линии в начале больше нет.
 const phase = ref(0)
 const value = ref('')
 const ageKey = ref('')
@@ -17,10 +17,9 @@ const error = ref('')
 let timers: number[] = []
 
 onMounted(() => {
-  timers.push(window.setTimeout(() => (phase.value = 1), 900))
-  timers.push(window.setTimeout(() => (phase.value = 2), 1500))
-  timers.push(window.setTimeout(() => (phase.value = 3), 2600))
-  timers.push(window.setTimeout(() => (phase.value = 4), 3400))
+  timers.push(window.setTimeout(() => (phase.value = 2), 900))
+  timers.push(window.setTimeout(() => (phase.value = 3), 3600))
+  timers.push(window.setTimeout(() => (phase.value = 4), 4600))
 })
 
 onBeforeUnmount(() => {
@@ -58,7 +57,7 @@ async function submit() {
       style="background: radial-gradient(ellipse 60% 38% at 50% 58%, rgba(226, 226, 240, 0.1), transparent 72%)"
       :initial="{ opacity: 0, scale: 0.9 }"
       :animate="{ opacity: 1, scale: 1 }"
-      :transition="{ duration: 1.8, ease: [0.16, 1, 0.3, 1] }"
+      :transition="{ duration: 2.4, ease: [0.16, 1, 0.3, 1] }"
     />
 
     <p
@@ -66,16 +65,6 @@ async function submit() {
     >
       KARY · sing-box client
     </p>
-
-    <!-- тонкая линия перед появлением купола -->
-    <div class="pointer-events-none absolute left-1/2 top-[48%] -translate-x-1/2">
-      <motion.div
-        class="h-px w-[180px] bg-white/80"
-        :initial="{ scaleX: 0, opacity: 0 }"
-        :animate="{ scaleX: phase >= 2 ? 0 : 1, opacity: phase >= 2 ? 0 : 1 }"
-        :transition="{ duration: phase >= 2 ? 0.7 : 0.9, ease: [0.16, 1, 0.3, 1] }"
-      />
-    </div>
 
     <!-- купол: серебристый градиент и светящийся край -->
     <motion.svg
@@ -85,7 +74,7 @@ async function submit() {
       preserveAspectRatio="none"
       :initial="{ scale: 0.52, y: 90, opacity: 0 }"
       :animate="{ scale: 1, y: 0, opacity: 1 }"
-      :transition="{ duration: 1.8, ease: [0.16, 1, 0.3, 1] }"
+      :transition="{ duration: 2.5, ease: [0.16, 1, 0.3, 1] }"
     >
       <defs>
         <linearGradient id="kary-dome-fill" x1="0" y1="0" x2="0" y2="1">
@@ -104,7 +93,7 @@ async function submit() {
         fill="url(#kary-dome-fill)"
         :initial="{ opacity: 0 }"
         :animate="{ opacity: phase >= 3 ? 0.75 : 0.3 }"
-        :transition="{ duration: 1.6, delay: 0.15, ease: [0.16, 1, 0.3, 1] }"
+        :transition="{ duration: 2.6, delay: 0.2, ease: [0.16, 1, 0.3, 1] }"
       />
       <motion.path
         d="M -100 420 A 700 300 0 0 1 1100 420"
@@ -115,7 +104,7 @@ async function submit() {
         filter="url(#kary-dome-glow)"
         :initial="{ pathLength: 0, opacity: 0 }"
         :animate="{ pathLength: 1, opacity: phase >= 3 ? 0.28 : 0.75 }"
-        :transition="{ duration: 1.7, delay: 0.12, ease: [0.16, 1, 0.3, 1] }"
+        :transition="{ duration: 3, delay: 0.15, ease: [0.16, 1, 0.3, 1] }"
       />
       <motion.path
         d="M -100 420 A 700 300 0 0 1 1100 420"
@@ -125,7 +114,7 @@ async function submit() {
         stroke-linecap="round"
         :initial="{ pathLength: 0, opacity: 0 }"
         :animate="{ pathLength: 1, opacity: phase >= 3 ? 0.5 : 0.9 }"
-        :transition="{ duration: 1.7, delay: 0.12, ease: [0.16, 1, 0.3, 1] }"
+        :transition="{ duration: 3, delay: 0.15, ease: [0.16, 1, 0.3, 1] }"
       />
     </motion.svg>
 
@@ -135,7 +124,7 @@ async function submit() {
         class="h-[170px] w-px bg-gradient-to-b from-transparent via-white/80 to-transparent blur-[2px]"
         :initial="{ opacity: 0, scaleY: 0 }"
         :animate="{ opacity: phase >= 3 ? 0 : 0.6, scaleY: 1 }"
-        :transition="{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }"
+        :transition="{ duration: 2, ease: [0.16, 1, 0.3, 1] }"
       />
     </div>
 
