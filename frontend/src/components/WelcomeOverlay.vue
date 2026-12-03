@@ -17,10 +17,10 @@ const error = ref('')
 let timers: number[] = []
 
 onMounted(() => {
-  timers.push(window.setTimeout(() => (phase.value = 1), 620))
-  timers.push(window.setTimeout(() => (phase.value = 2), 950))
-  timers.push(window.setTimeout(() => (phase.value = 3), 1650))
-  timers.push(window.setTimeout(() => (phase.value = 4), 2150))
+  timers.push(window.setTimeout(() => (phase.value = 1), 900))
+  timers.push(window.setTimeout(() => (phase.value = 2), 1500))
+  timers.push(window.setTimeout(() => (phase.value = 3), 2600))
+  timers.push(window.setTimeout(() => (phase.value = 4), 3400))
 })
 
 onBeforeUnmount(() => {
@@ -52,6 +52,15 @@ async function submit() {
 
 <template>
   <div class="absolute inset-0 z-50 overflow-hidden bg-[#040406]">
+    <motion.div
+      v-if="phase >= 2"
+      class="pointer-events-none absolute inset-0"
+      style="background: radial-gradient(ellipse 60% 38% at 50% 58%, rgba(226, 226, 240, 0.1), transparent 72%)"
+      :initial="{ opacity: 0, scale: 0.9 }"
+      :animate="{ opacity: 1, scale: 1 }"
+      :transition="{ duration: 1.8, ease: [0.16, 1, 0.3, 1] }"
+    />
+
     <p
       class="absolute left-10 top-8 whitespace-nowrap text-left text-[10px] uppercase tracking-[0.34em] text-white/40"
     >
@@ -61,10 +70,10 @@ async function submit() {
     <!-- тонкая линия перед появлением купола -->
     <div class="pointer-events-none absolute left-1/2 top-[48%] -translate-x-1/2">
       <motion.div
-        class="h-px w-[160px] bg-white/90"
+        class="h-px w-[180px] bg-white/80"
         :initial="{ scaleX: 0, opacity: 0 }"
         :animate="{ scaleX: phase >= 2 ? 0 : 1, opacity: phase >= 2 ? 0 : 1 }"
-        :transition="{ duration: phase >= 2 ? 0.4 : 0.55, ease: [0.16, 1, 0.3, 1] }"
+        :transition="{ duration: phase >= 2 ? 0.7 : 0.9, ease: [0.16, 1, 0.3, 1] }"
       />
     </div>
 
@@ -74,15 +83,15 @@ async function submit() {
       class="pointer-events-none absolute inset-0 h-full w-full"
       viewBox="0 0 1000 700"
       preserveAspectRatio="none"
-      :initial="{ scale: 0.6, y: 70, opacity: 0 }"
+      :initial="{ scale: 0.52, y: 90, opacity: 0 }"
       :animate="{ scale: 1, y: 0, opacity: 1 }"
-      :transition="{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }"
+      :transition="{ duration: 1.8, ease: [0.16, 1, 0.3, 1] }"
     >
       <defs>
         <linearGradient id="kary-dome-fill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#d6d6df" stop-opacity="0" />
-          <stop offset="18%" stop-color="#d6d6df" stop-opacity="0.2" />
-          <stop offset="42%" stop-color="#54545f" stop-opacity="0.08" />
+          <stop offset="18%" stop-color="#d6d6df" stop-opacity="0.14" />
+          <stop offset="42%" stop-color="#54545f" stop-opacity="0.05" />
           <stop offset="100%" stop-color="#040406" stop-opacity="1" />
         </linearGradient>
         <filter id="kary-dome-glow" x="-50%" y="-50%" width="200%" height="200%">
@@ -94,29 +103,29 @@ async function submit() {
         d="M -100 420 A 700 300 0 0 1 1100 420 L 1100 700 L -100 700 Z"
         fill="url(#kary-dome-fill)"
         :initial="{ opacity: 0 }"
-        :animate="{ opacity: phase >= 3 ? 0.85 : 0.35 }"
-        :transition="{ duration: 1.1, delay: 0.1, ease: [0.16, 1, 0.3, 1] }"
+        :animate="{ opacity: phase >= 3 ? 0.75 : 0.3 }"
+        :transition="{ duration: 1.6, delay: 0.15, ease: [0.16, 1, 0.3, 1] }"
       />
       <motion.path
         d="M -100 420 A 700 300 0 0 1 1100 420"
         fill="none"
         stroke="white"
-        stroke-width="7"
+        stroke-width="9"
         stroke-linecap="round"
         filter="url(#kary-dome-glow)"
         :initial="{ pathLength: 0, opacity: 0 }"
-        :animate="{ pathLength: 1, opacity: phase >= 3 ? 0.3 : 0.85 }"
-        :transition="{ duration: 1.1, delay: 0.08, ease: [0.16, 1, 0.3, 1] }"
+        :animate="{ pathLength: 1, opacity: phase >= 3 ? 0.28 : 0.75 }"
+        :transition="{ duration: 1.7, delay: 0.12, ease: [0.16, 1, 0.3, 1] }"
       />
       <motion.path
         d="M -100 420 A 700 300 0 0 1 1100 420"
         fill="none"
         stroke="white"
-        stroke-width="1.8"
+        stroke-width="1.4"
         stroke-linecap="round"
         :initial="{ pathLength: 0, opacity: 0 }"
-        :animate="{ pathLength: 1, opacity: phase >= 3 ? 0.6 : 1 }"
-        :transition="{ duration: 1.1, delay: 0.08, ease: [0.16, 1, 0.3, 1] }"
+        :animate="{ pathLength: 1, opacity: phase >= 3 ? 0.5 : 0.9 }"
+        :transition="{ duration: 1.7, delay: 0.12, ease: [0.16, 1, 0.3, 1] }"
       />
     </motion.svg>
 
@@ -125,8 +134,8 @@ async function submit() {
       <motion.div
         class="h-[170px] w-px bg-gradient-to-b from-transparent via-white/80 to-transparent blur-[2px]"
         :initial="{ opacity: 0, scaleY: 0 }"
-        :animate="{ opacity: phase >= 3 ? 0 : 0.7, scaleY: 1 }"
-        :transition="{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }"
+        :animate="{ opacity: phase >= 3 ? 0 : 0.6, scaleY: 1 }"
+        :transition="{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }"
       />
     </div>
 
@@ -135,12 +144,12 @@ async function submit() {
         <motion.div
           v-if="phase >= 3"
           class="text-center"
-          :initial="{ opacity: 0, y: 72, filter: 'blur(12px)' }"
+          :initial="{ opacity: 0, y: 90, filter: 'blur(16px)' }"
           :animate="{ opacity: 1, y: 0, filter: 'blur(0px)' }"
-          :transition="{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }"
+          :transition="{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }"
         >
           <h1
-            class="bg-gradient-to-b from-white via-white to-white/45 bg-clip-text text-[44px] font-semibold tracking-[0.44em] text-transparent"
+            class="kary-float bg-gradient-to-b from-white via-white to-white/50 bg-clip-text text-[46px] font-light tracking-[0.5em] text-transparent drop-shadow-[0_0_28px_rgba(255,255,255,0.12)]"
           >
             KARY
           </h1>
@@ -149,9 +158,9 @@ async function submit() {
         <motion.div
           v-if="phase >= 4"
           class="mt-12 w-full"
-          :initial="{ opacity: 0, y: 28 }"
+          :initial="{ opacity: 0, y: 36 }"
           :animate="{ opacity: 1, y: 0 }"
-          :transition="{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }"
+          :transition="{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }"
         >
           <p class="text-center text-[13px] text-white/85">Добавь сабку</p>
           <p class="mt-1 text-center text-[12px] text-white/40">ключ или ссылка на подписку</p>
@@ -215,3 +224,18 @@ async function submit() {
     </div>
   </div>
 </template>
+
+<style scoped>
+@keyframes kary-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.kary-float {
+  animation: kary-float 6s ease-in-out infinite;
+}
+</style>
