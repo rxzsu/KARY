@@ -80,8 +80,9 @@ async function submit() {
     >
       <defs>
         <linearGradient id="kary-dome-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#d6d6df" stop-opacity="0.42" />
-          <stop offset="28%" stop-color="#6a6a78" stop-opacity="0.22" />
+          <stop offset="0%" stop-color="#d6d6df" stop-opacity="0" />
+          <stop offset="18%" stop-color="#d6d6df" stop-opacity="0.2" />
+          <stop offset="42%" stop-color="#54545f" stop-opacity="0.08" />
           <stop offset="100%" stop-color="#040406" stop-opacity="1" />
         </linearGradient>
         <filter id="kary-dome-glow" x="-50%" y="-50%" width="200%" height="200%">
@@ -90,14 +91,14 @@ async function submit() {
       </defs>
 
       <motion.path
-        d="M 150 350 A 350 350 0 0 1 850 350 L 850 700 L 150 700 Z"
+        d="M -100 420 A 700 300 0 0 1 1100 420 L 1100 700 L -100 700 Z"
         fill="url(#kary-dome-fill)"
         :initial="{ opacity: 0 }"
         :animate="{ opacity: phase >= 3 ? 0.85 : 0.35 }"
         :transition="{ duration: 1.1, delay: 0.1, ease: [0.16, 1, 0.3, 1] }"
       />
       <motion.path
-        d="M 150 350 A 350 350 0 0 1 850 350"
+        d="M -100 420 A 700 300 0 0 1 1100 420"
         fill="none"
         stroke="white"
         stroke-width="7"
@@ -108,7 +109,7 @@ async function submit() {
         :transition="{ duration: 1.1, delay: 0.08, ease: [0.16, 1, 0.3, 1] }"
       />
       <motion.path
-        d="M 150 350 A 350 350 0 0 1 850 350"
+        d="M -100 420 A 700 300 0 0 1 1100 420"
         fill="none"
         stroke="white"
         stroke-width="1.8"
