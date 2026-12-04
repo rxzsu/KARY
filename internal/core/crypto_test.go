@@ -155,6 +155,7 @@ rules:
   - DOMAIN,api.example.com,DIRECT
   - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
   - GEOIP,CN,DIRECT
+  - GEOSITE,youtube,Proxy
   - PROCESS-NAME,Telegram.exe,Proxy
   - DST-PORT,25,REJECT
   - MATCH,Proxy
@@ -189,8 +190,8 @@ func TestParseClashYAML(t *testing.T) {
 		t.Fatalf("ws lost: %#v", de.Outbound["transport"])
 	}
 
-	if len(rules) != 6 {
-		t.Fatalf("rules = %d, want 6 (GEOIP skipped): %#v", len(rules), rules)
+	if len(rules) != 8 {
+		t.Fatalf("rules = %d, want 8 (including GEOIP/GEOSITE): %#v", len(rules), rules)
 	}
 	if rules[0].Kind != "domain_suffix" || rules[0].Target != "proxy" {
 		t.Errorf("rule 0 = %#v", rules[0])
@@ -198,11 +199,17 @@ func TestParseClashYAML(t *testing.T) {
 	if rules[1].Target != "direct" {
 		t.Errorf("DIRECT not mapped: %#v", rules[1])
 	}
-	if rules[4].Target != "block" {
-		t.Errorf("REJECT not mapped: %#v", rules[4])
+	if rules[3].Kind != "geoip" || rules[3].Value != "CN" {
+		t.Errorf("GEOIP not mapped: %#v", rules[3])
 	}
-	if rules[5].Kind != "final" {
-		t.Errorf("MATCH not mapped: %#v", rules[5])
+	if rules[4].Kind != "geosite" || rules[4].Value != "youtube" {
+		t.Errorf("GEOSITE not mapped: %#v", rules[4])
+	}
+	if rules[6].Target != "block" {
+		t.Errorf("REJECT not mapped: %#v", rules[6])
+	}
+	if rules[7].Kind != "final" {
+		t.Errorf("MATCH not mapped: %#v", rules[7])
 	}
 }
 

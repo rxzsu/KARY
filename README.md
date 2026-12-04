@@ -26,7 +26,7 @@ internal/core
   happ.go               расшифровка happ://crypt…crypt5 (ключи в happkeys/)
   age.go                age-подписки (ASCII armor + X25519/hybrid)
   headers.go            subscription-userinfo, profile-title, update-interval
-  config.go             генерация config.json (mixed + selector + route, опционально TUN)
+  config.go             генерация config.json (mixed + selector + route + rule_set, опционально TUN)
   clash.go              клиент Clash API: селект узла, замер задержки, traffic WS
   manager.go            жизненный цикл процесса, состояние, логи, ping, автозапуск
   store.go              settings.json / profiles.json, защита age-ключа через DPAPI
@@ -96,19 +96,22 @@ cd frontend && bun run build    # vue-tsc + production-сборка фронте
 Из заголовков берём лимит трафика, дату окончания, интервал обновления и ссылку на веб-страницу подписки.
 
 Правила Clash (`DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `IP-CIDR`, `SRC-IP-CIDR`, `PROCESS-NAME`,
-`DST-PORT`, `MATCH`) конвертируются в route-правила sing-box. `GEOIP`/`GEOSITE` пропускаются:
-в sing-box 1.12+ встроенные базы удалены, нужны внешние rule-set.
+`DST-PORT`, `GEOIP`, `GEOSITE`, `MATCH`) конвертируются в route-правила sing-box.
+`GEOIP`/`GEOSITE` маппятся на внешние бинарные rule-set из `MetaCubeX/meta-rules-dat` (ветка `sing`),
+которые ядро скачивает при старте с `download_detour: direct`. Встроенные geo-базы в sing-box 1.12+
+удалены, поэтому без rule-set эти правила работать не могли.
 
-Не поддерживаем: WireGuard-конфиги, транспорт `xhttp` (его нет в sing-box), `GEOIP`/`GEOSITE` без rule-set.
+Не поддерживаем: WireGuard-конфиги и транспорт `xhttp` (его нет в sing-box).
 
 ## Статус
 
 Готово: sidecar-ядро, импорт подписок (Marzban / Remnawave / 3x-ui) и вставка конфигов,
 список узлов с пингом, переключение на лету, системный прокси, TUN-режим с запросом прав
-администратора, кастомные правила маршрутизации, логи, счётчики скорости, автовыбор сервера,
+администратора, кастомные правила маршрутизации (включая `GEOIP`/`GEOSITE` через rule-set),
+логи, счётчики скорости, автовыбор сервера,
 проверка IP, спидтест, лимит трафика и срок действия из заголовков, автозапуск с системой,
 обновление подписок по `profile-update-interval` и обновление приложения с GitHub Releases
 с прогрессом скачивания.
 
-Дальше: правила маршрутизации по приложениям в UI, расширение Android-версии, внешние rule-set
-для `GEOIP`/`GEOSITE`, поддержка WireGuard и `xhttp` (после появления в sing-box).
+Дальше: правила маршрутизации по приложениям в UI, расширение Android-версии, поддержка WireGuard
+и `xhttp` (после появления в sing-box).

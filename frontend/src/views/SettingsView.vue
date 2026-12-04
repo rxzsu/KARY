@@ -110,6 +110,8 @@ const ruleKindOptions = [
   { value: 'domain_suffix', label: 'Домен / суффикс' },
   { value: 'ip_cidr', label: 'IP / CIDR' },
   { value: 'process_name', label: 'Процесс (.exe)' },
+  { value: 'geoip', label: 'GEOIP (страна)' },
+  { value: 'geosite', label: 'GEOSITE (список)' },
 ]
 const ruleTargetOptions = [
   { value: 'direct', label: 'Напрямую' },
@@ -505,7 +507,7 @@ async function save() {
             <input
               v-model="ruleValue"
               type="text"
-              placeholder="example.com или chrome.exe"
+              placeholder="example.com, 1.2.3.0/24, CN или youtube"
               class="min-w-[140px] flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] text-white/90 outline-none transition focus:border-white/30 focus:bg-white/[0.05]"
               @keyup.enter="addRule"
             />
@@ -518,6 +520,10 @@ async function save() {
               +
             </button>
           </div>
+
+          <p class="mt-2.5 text-[10.5px] leading-relaxed text-white/35">
+            GEOIP и GEOSITE используют внешние rule-set из meta-rules-dat и загружаются при старте ядра.
+          </p>
 
           <div v-if="customRules.length" class="mt-3 divide-y divide-white/[0.06] rounded-xl border border-white/[0.06] bg-black/25">
             <div
