@@ -1,22 +1,23 @@
 # KARY
 
-Десктоп-клиент для прокси на базе **sing-box** (Windows). Wails v3 + Go с фронтендом на Vue 3.
+Десктопный клиент для прокси и VPN на базе **sing-box** (основная платформа — Windows). Wails v3 + Go с фронтендом на Vue 3. В репозитории также есть Android-скаффолд на WebView + VpnService (сборка APK в CI пока отключена).
 
 ## Стек
 
 | Слой | Технологии |
 |---|---|
-| Оболочка | Wails v3.1 (Go), frameless-окно, встроенный WebView2 |
+| Оболочка | Wails v3.1 (Go), frameless-окно, встроенный WebView2, системный трей |
 | Ядро | sing-box 1.14.7, зашит в бинарь через `go:embed`, распаковывается в `%APPDATA%\KARY\bin` |
 | Управление ядром | sidecar-процесс + Clash API (REST + WebSocket) |
 | Фронтенд | Vue 3, Vite 8, TypeScript, Tailwind CSS 4, Pinia, motion-v |
 | Пакетный менеджер | bun |
+| Платформы | Windows (прод), Android (скаффолд, экспериментально) |
 
 ## Как устроено
 
 ```
-main.go                 точка входа, окно, регистрация сервиса
-service.go              мост Go → TS (подписки, автообновление, старт/стоп, окно)
+main.go                 точка входа, окно, трей, регистрация сервиса
+service.go              мост Go → TS: подписки, обновления, старт/стоп, окно, IP/спидтест
 internal/assets         go:embed ядра + распаковка по хешу
 internal/core
   parse.go              парсер подписок: vless / vmess / trojan / ss / hysteria2
@@ -25,34 +26,58 @@ internal/core
   happ.go               расшифровка happ://crypt…crypt5 (ключи в happkeys/)
   age.go                age-подписки (ASCII armor + X25519/hybrid)
   headers.go            subscription-userinfo, profile-title, update-interval
-  config.go             генерация config.json (mixed inbound + selector + route)
+  config.go             генерация config.json (mixed + selector + route, опционально TUN)
   clash.go              клиент Clash API: селект узла, замер задержки, traffic WS
-  manager.go            жизненный цикл процесса, состояние, логи, ping
-  store.go              settings.json / profiles.json
+  manager.go            жизненный цикл процесса, состояние, логи, ping, автозапуск
+  store.go              settings.json / profiles.json, защита age-ключа через DPAPI
+  geoip.go              определение страны узла по IP
+  admin_*.go            проверка прав администратора для TUN
   sysproxy_*.go         системный прокси Windows (реестр + WinINET refresh)
   autostart_*.go        автозапуск через HKCU Run
 frontend/src
   stores/core.ts        Pinia-стор, подписка на события core:state / core:traffic / core:log
-  views/                Главная, Серверы, Логи, Настройки
+  views/                Главная, Серверы, Логи, Настройки, трей
+  components/           ConnectOrb, ImportDialog, WelcomeOverlay, Sidebar, TitleBar и др.
 ```
 
 Трафик идёт так: приложение пишет `config.json` → запускает `sing-box run` → ждёт Clash API →
 прописывает системный прокси `127.0.0.1:2080` (если включено) → стримит трафик и логи в UI.
 Переключение узла идёт через `PUT /proxies/proxy`, без перезапуска ядра.
 
+Если в настройках включён TUN, но процесс не запущен от администратора, KARY не даёт ядру
+упасть с `Access is denied`: флаг TUN сбрасывается, в логи пишется предупреждение, и приложение
+поднимает обычный mixed-прокси. Для включения TUN из UI используется перезапуск через UAC.
+Смена `mixedPort` или `clashPort` при активном подключении перезапускает ядро, чтобы новый порт
+реально слушался до того, как на него переключится системный прокси.
+
 ## Разработка
 
 ```bash
-.\dev.ps1             # hot reload (Go + Vite), без спонсорского футера Wails
-wails3 build          # прод-сборка → bin/kary.exe
-go test ./internal/... # парсер + валидация конфига ядром + e2e жизненного цикла
+.\dev.ps1                       # hot reload (Go + Vite), без спонсорского футера Wails
+wails3 build                    # прод-сборка → bin/kary.exe
+go test ./internal/...          # парсеры, валидация конфига ядром, e2e жизненного цикла
+cd frontend && bun run build    # vue-tsc + production-сборка фронтенда
 ```
 
 Полезное:
 
 - `wails3 generate bindings -ts -d frontend/bindings` — после изменения экспортируемых методов сервиса.
-- Тест `TestBuildConfigIsValid` гоняет `sing-box check` на сгенерированном конфиге.
+- `TestBuildConfigIsValid` гоняет `sing-box check` на сгенерированном конфиге.
 - `TestManagerLifecycle` поднимает реальное ядро, проверяет Clash API, mixed-порт и остановку.
+- `TestStartDisablesTunWithoutAdmin` проверяет откат к прокси без прав администратора.
+- `TestUpdateSettingsRestartsCoreOnPortChange` проверяет перезапуск ядра при смене портов.
+
+## Возможности
+
+- Импорт подписок и вставка ссылок/конфигов, список узлов с пингом и автовыбором лучшего.
+- Переключение узла на лету, счётчики скорости, аптайм, логи ядра в реальном времени.
+- Системный прокси Windows, TUN-режим (нужны права администратора), кастомные правила
+  маршрутизации (домены, IP/CIDR, процессы) с пресетами.
+- Проверка внешнего IP через ip-api.com / ipwho.is / ipinfo.io с фолбэком и спидтест
+  через `speed.cloudflare.com` (замер идёт через VPN, когда он включён).
+- Лимит трафика, срок действия и интервал обновления из заголовков подписки; автообновление
+  по `profile-update-interval`; бета-канал обновлений через GitHub Releases.
+- Минималистичный UI с треем, кастомным контекстным меню и мобильной адаптацией.
 
 ## Форматы подписок
 
@@ -78,8 +103,10 @@ go test ./internal/... # парсер + валидация конфига ядр
 ## Статус
 
 Готово: sidecar-ядро, импорт подписок (Marzban / Remnawave / 3x-ui) и вставка конфигов,
-список узлов с пингом, переключение на лету, системный прокси, логи, счётчики скорости,
-лимит трафика и срок действия из заголовков, автозапуск с системой и обновление подписок
-по `profile-update-interval`.
+список узлов с пингом, переключение на лету, системный прокси, TUN-режим с запросом прав
+администратора, кастомные правила маршрутизации, логи, счётчики скорости, автовыбор сервера,
+проверка IP, спидтест, лимит трафика и срок действия из заголовков, автозапуск с системой,
+обновление подписок по `profile-update-interval` и обновление приложения с GitHub Releases.
 
-Дальше: TUN-режим (wintun, права админа), правила маршрутизации по приложениям, трей.
+Дальше: правила маршрутизации по приложениям в UI, расширение Android-версии, внешние rule-set
+для `GEOIP`/`GEOSITE`, поддержка WireGuard и `xhttp` (после появления в sing-box).

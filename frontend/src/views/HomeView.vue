@@ -97,8 +97,11 @@ async function setMode(tun: boolean) {
         showAdminModal.value = true
         return
       }
-    } catch {
-      // Ignore if check fails
+    } catch (e: any) {
+      // Do not enable TUN when privileges are unknown: the core would just die.
+      showAdminModal.value = true
+      showActionMsg(String(e?.message ?? 'Не удалось проверить права администратора'), false)
+      return
     }
   }
   await store.saveSettings({ tunMode: tun } as any)
@@ -108,8 +111,13 @@ async function setMode(tun: boolean) {
 }
 
 async function confirmAdminRestart() {
-  await store.saveSettings({ tunMode: true } as any)
-  await CoreService.RestartAsAdmin()
+  try {
+    await store.saveSettings({ tunMode: true } as any)
+    await CoreService.RestartAsAdmin()
+  } catch (e: any) {
+    showAdminModal.value = false
+    showActionMsg(String(e?.message ?? 'Не удалось перезапустить приложение'), false)
+  }
 }
 
 async function handleCheckIP() {

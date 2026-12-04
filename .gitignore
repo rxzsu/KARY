@@ -6,3 +6,14 @@ frontend/node_modules
 
 .tmp/
 .workbuddy-ai/
+
+# Generated Android build outputs
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/src/main/assets/
+/android/app/src/main/jniLibs/
+
+# Local build artifacts
+/cmd/installer/payload/
+/kary.exe

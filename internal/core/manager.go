@@ -16,8 +16,10 @@ import (
 
 const maxLogs = 400
 
-// applySystemProxy is a variable so tests can simulate a failed registry write.
+// These are variables so tests can simulate a failed registry write or an
+// unelevated process without depending on the machine running the tests.
 var applySystemProxy = SetSystemProxy
+var isAdmin = IsAdmin
 
 // Manager owns the sing-box sidecar process and the app state.
 type Manager struct {
@@ -226,6 +228,7 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	oldAutostart := m.settings.LaunchAtLogin
 	oldProxy := m.settings.SystemProxy
 	oldMixedPort := m.settings.MixedPort
+	oldClashPort := m.settings.ClashPort
 	if patch.MixedPort > 0 && patch.MixedPort != m.settings.MixedPort {
 		m.settings.MixedPort = patch.MixedPort
 		m.state.MixedPort = patch.MixedPort
@@ -246,6 +249,7 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	}
 	set := m.settings
 	running := m.state.Running
+	portsChanged := running && (oldMixedPort != set.MixedPort || oldClashPort != set.ClashPort)
 	m.mu.Unlock()
 
 	// Apply first: never persist a setting we could not actually apply.
@@ -278,6 +282,18 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	}
 	m.mu.Unlock()
 	m.emitState()
+
+	// The running core was configured with the old ports. Restart it so the new
+	// mixed/Clash listeners actually exist before we point the system proxy at them.
+	if portsChanged {
+		m.AddLog("warn", "порты изменились — перезапускаю ядро")
+		if err := m.Stop(); err != nil {
+			return fmt.Errorf("перезапуск ядра (остановка): %w", err)
+		}
+		if err := m.Start(); err != nil {
+			return fmt.Errorf("перезапуск ядра (запуск): %w", err)
+		}
+	}
 	return nil
 }
 
@@ -315,9 +331,30 @@ func (m *Manager) Start() error {
 		return fmt.Errorf("порт управления %d занят", port)
 	}
 
+	// A saved TUN flag does not survive a restart without elevation. Fall back to
+	// the mixed proxy instead of letting sing-box die with "Access is denied".
+	tunMode := m.settings.TunMode
+	if tunMode && !isAdmin() {
+		tunMode = false
+		m.settings.TunMode = false
+		set := m.settings
+		m.mu.Unlock()
+		if err := m.store.SaveSettings(set); err != nil {
+			m.AddLog("warn", fmt.Sprintf("TUN без прав администратора недоступен: %v", err))
+		} else {
+			m.AddLog("warn", "TUN-режим требует прав администратора — включён обычный прокси")
+		}
+		m.mu.Lock()
+		p = m.activeProfileLocked()
+		if p == nil || len(p.Nodes) == 0 {
+			m.mu.Unlock()
+			return errors.New("сначала добавь подписку")
+		}
+	}
+
 	allRules := append([]RouteRule(nil), m.settings.CustomRules...)
 	allRules = append(allRules, p.Rules...)
-	cfg, err := BuildConfigWithTun(p.Nodes, allRules, m.settings.ActiveNode, m.settings.MixedPort, m.settings.ClashPort, m.settings.ClashSecret, m.settings.TunMode)
+	cfg, err := BuildConfigWithTun(p.Nodes, allRules, m.settings.ActiveNode, m.settings.MixedPort, m.settings.ClashPort, m.settings.ClashSecret, tunMode)
 	if err != nil {
 		m.mu.Unlock()
 		return err
@@ -339,6 +376,7 @@ func (m *Manager) Start() error {
 	m.mu.Unlock()
 	m.emitState()
 
+	startTime := time.Now().UnixMilli()
 	cmd := exec.Command(m.corePath, "run", "-c", cfgPath, "--disable-color")
 	hideWindow(cmd)
 	stdout, err := cmd.StdoutPipe()
@@ -369,6 +407,9 @@ func (m *Manager) Start() error {
 	cancel()
 	if readyErr != nil {
 		_ = m.Stop()
+		if cause := m.startupError(startTime); cause != "" {
+			readyErr = errors.New(cause)
+		}
 		m.fail(fmt.Errorf("ядро не запустилось: %w", readyErr))
 		return readyErr
 	}
@@ -693,6 +734,20 @@ func (m *Manager) addLog(e LogEntry) {
 	if m.emit != nil {
 		m.emit("core:log", e)
 	}
+}
+
+// startupError returns the most recent error line emitted by the core while it
+// was starting. WaitReady only sees a timeout, but the process log usually says
+// exactly why the core exited.
+func (m *Manager) startupError(since int64) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for i := len(m.logs) - 1; i >= 0; i-- {
+		if m.logs[i].Time >= since && m.logs[i].Level == "error" {
+			return m.logs[i].Message
+		}
+	}
+	return ""
 }
 
 func (m *Manager) fail(err error) {

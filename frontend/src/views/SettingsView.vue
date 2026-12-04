@@ -21,8 +21,14 @@ async function toggleTun() {
     try {
       const admin = await CoreService.IsAdmin()
       needAdminPrompt.value = !admin
-    } catch {
-      needAdminPrompt.value = false
+      if (!admin) {
+        failed.value = true
+        saved.value = 'Для TUN-режима нужны права администратора'
+      }
+    } catch (e: any) {
+      needAdminPrompt.value = true
+      failed.value = true
+      saved.value = String(e?.message ?? 'Не удалось проверить права администратора')
     }
   } else {
     needAdminPrompt.value = false
