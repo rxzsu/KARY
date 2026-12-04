@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -293,8 +294,10 @@ func convertClashRules(lines []string, byName map[string]string, groupName strin
 			rules = append(rules, RouteRule{Kind: "ip_cidr", Value: value, Target: resolved})
 		case "SRC-IP-CIDR":
 			rules = append(rules, RouteRule{Kind: "source_ip_cidr", Value: value, Target: resolved})
-		// GEOIP/GEOSITE need remote rule-sets in sing-box 1.12+ (the built-in
-		// databases were removed), so those rules are skipped for now.
+		case "GEOIP":
+			rules = append(rules, RouteRule{Kind: "geoip", Value: value, Target: resolved})
+		case "GEOSITE":
+			rules = append(rules, RouteRule{Kind: "geosite", Value: value, Target: resolved})
 		case "PROCESS-NAME":
 			rules = append(rules, RouteRule{Kind: "process_name", Value: value, Target: resolved})
 		case "DST-PORT":
@@ -326,9 +329,33 @@ func resolveTarget(target string, byName map[string]string, groupName string) st
 	return "proxy"
 }
 
-// SingBoxRules renders stored route rules for the generated config.
-func SingBoxRules(rules []RouteRule) ([]map[string]any, string) {
+const ruleSetBaseURL = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo"
+
+func ruleSetSlug(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	return strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsLetter(r), unicode.IsDigit(r), r == '-':
+			return r
+		default:
+			return '-'
+		}
+	}, value)
+}
+
+func ruleSetTag(kind, value string) string {
+	return kind + "-" + ruleSetSlug(value)
+}
+
+func ruleSetURL(kind, value string) string {
+	return ruleSetBaseURL + "/" + kind + "/" + strings.ToLower(strings.TrimSpace(value)) + ".srs"
+}
+
+// SingBoxRules renders stored route rules and the remote rule sets they need.
+func SingBoxRules(rules []RouteRule) ([]map[string]any, []map[string]any, string) {
 	out := make([]map[string]any, 0, len(rules))
+	ruleSets := make([]map[string]any, 0)
+	seen := make(map[string]bool)
 	final := ""
 	for _, r := range rules {
 		if r.Kind == "final" {
@@ -350,10 +377,19 @@ func SingBoxRules(rules []RouteRule) ([]map[string]any, string) {
 			rule["ip_cidr"] = []string{r.Value}
 		case "source_ip_cidr":
 			rule["source_ip_cidr"] = []string{r.Value}
-		case "geoip":
-			rule["geoip"] = []string{r.Value}
-		case "geosite":
-			rule["geosite"] = []string{r.Value}
+		case "geoip", "geosite":
+			tag := ruleSetTag(r.Kind, r.Value)
+			if !seen[tag] {
+				seen[tag] = true
+				ruleSets = append(ruleSets, map[string]any{
+					"tag":             tag,
+					"type":            "remote",
+					"format":          "binary",
+					"url":             ruleSetURL(r.Kind, r.Value),
+					"download_detour": "direct",
+				})
+			}
+			rule["rule_set"] = []string{tag}
 		case "process_name":
 			rule["process_name"] = []string{r.Value}
 		case "port":
@@ -367,5 +403,5 @@ func SingBoxRules(rules []RouteRule) ([]map[string]any, string) {
 		}
 		out = append(out, rule)
 	}
-	return out, final
+	return out, ruleSets, final
 }

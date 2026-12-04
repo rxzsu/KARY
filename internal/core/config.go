@@ -49,7 +49,7 @@ func BuildConfigWithTun(nodes []Node, rules []RouteRule, activeTag string, mixed
 		{"action": "sniff"},
 		{"protocol": "dns", "action": "hijack-dns"},
 	}
-	userRules, finalTarget := SingBoxRules(rules)
+	userRules, ruleSets, finalTarget := SingBoxRules(rules)
 	routeRules = append(routeRules, userRules...)
 	routeRules = append(routeRules, map[string]any{"ip_is_private": true, "outbound": "direct"})
 
@@ -76,6 +76,15 @@ func BuildConfigWithTun(nodes []Node, rules []RouteRule, activeTag string, mixed
 		})
 	}
 
+	route := map[string]any{
+		"rules":                 routeRules,
+		"final":                 finalTarget,
+		"auto_detect_interface": true,
+	}
+	if len(ruleSets) > 0 {
+		route["rule_set"] = ruleSets
+	}
+
 	cfg := map[string]any{
 		"log": map[string]any{
 			"level":     "info",
@@ -88,13 +97,9 @@ func BuildConfigWithTun(nodes []Node, rules []RouteRule, activeTag string, mixed
 				"default_mode":        "rule",
 			},
 		},
-		"inbounds": inbounds,
+		"inbounds":  inbounds,
 		"outbounds": outbounds,
-		"route": map[string]any{
-			"rules":                 routeRules,
-			"final":                 finalTarget,
-			"auto_detect_interface": true,
-		},
+		"route":     route,
 	}
 
 	return json.MarshalIndent(cfg, "", "  ")

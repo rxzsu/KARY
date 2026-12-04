@@ -1,9 +1,11 @@
 package core
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -75,4 +77,75 @@ func TestBuildConfigIsValid(t *testing.T) {
 		t.Fatalf("sing-box check failed: %v\n%s", err, out)
 	}
 	t.Logf("sing-box check: %s", out)
+}
+
+func TestBuildConfigWithGeoRulesIsValid(t *testing.T) {
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := []RouteRule{
+		{Kind: "geosite", Value: "cn", Target: "direct"},
+		{Kind: "geoip", Value: "CN", Target: "direct"},
+		{Kind: "domain_suffix", Value: "example.com", Target: "proxy"},
+	}
+	cfg, err := BuildConfig(nodes, rules, nodes[0].Tag, 2080, 9090, "secret")
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+
+	var parsed struct {
+		Route struct {
+			RuleSet []struct {
+				Tag            string `json:"tag"`
+				Type           string `json:"type"`
+				Format         string `json:"format"`
+				URL            string `json:"url"`
+				DownloadDetour string `json:"download_detour"`
+			} `json:"rule_set"`
+			Rules []map[string]any `json:"rules"`
+		} `json:"route"`
+	}
+	if err := json.Unmarshal(cfg, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.Route.RuleSet) != 2 {
+		t.Fatalf("rule sets = %d, want 2: %s", len(parsed.Route.RuleSet), cfg)
+	}
+	urls := map[string]bool{}
+	for _, set := range parsed.Route.RuleSet {
+		if set.Type != "remote" || set.Format != "binary" || set.DownloadDetour != "direct" {
+			t.Errorf("bad rule set: %+v", set)
+		}
+		urls[set.URL] = true
+	}
+	if !urls["https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/cn.srs"] {
+		t.Errorf("geosite URL missing: %v", urls)
+	}
+	if !urls["https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/cn.srs"] {
+		t.Errorf("geoip URL missing: %v", urls)
+	}
+	foundRuleSet := false
+	for _, rule := range parsed.Route.Rules {
+		if _, ok := rule["rule_set"]; ok {
+			foundRuleSet = true
+		}
+	}
+	if !foundRuleSet {
+		t.Fatalf("no rule_set matcher in generated rules: %s", cfg)
+	}
+
+	core := filepath.Join("..", "assets", "bin", "sing-box.exe")
+	if _, err := os.Stat(core); err != nil {
+		t.Skip("core binary not found")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path, cfg, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(core, "check", "-c", path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("sing-box check failed with geo rules: %v\n%s\n%s", err, out, strings.TrimSpace(string(cfg)))
+	}
 }
