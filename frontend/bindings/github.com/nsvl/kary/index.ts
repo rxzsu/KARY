@@ -6,7 +6,8 @@ export {
     CoreService
 };
 
-export type {
+export {
     IPInfo,
+    SpeedResult,
     UpdateInfo
 } from "./models.js";

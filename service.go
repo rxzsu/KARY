@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -325,11 +328,11 @@ func (s *CoreService) AppInfo() map[string]string {
 	return map[string]string{
 		"version":      AppVersion,
 		"buildVersion": BuildVersion,
-		"core":        coreVersion,
-		"dataDir":     s.mgr.DataDir(),
-		"corePath":    s.mgr.CorePath(),
-		"engine":      "sing-box",
-		"platform":    "windows",
+		"core":         coreVersion,
+		"dataDir":      s.mgr.DataDir(),
+		"corePath":     s.mgr.CorePath(),
+		"engine":       "sing-box",
+		"platform":     "windows",
 	}
 }
 
@@ -643,15 +646,82 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	return nil
 }
 
-// SpeedTest downloads a test payload (through the VPN when running), emits live Mbps progress, and returns final Mbps.
-func (s *CoreService) SpeedTest() (float64, error) {
-	client := s.proxyHTTPClient(12 * time.Second)
+// SpeedResult is the final result of a speed test. Speeds are in Mbps, jitter in ms.
+type SpeedResult struct {
+	Download float64 `json:"download"`
+	Upload   float64 `json:"upload"`
+	Jitter   float64 `json:"jitter"`
+}
+
+// SpeedProgress is emitted while the test runs so the UI can show live values.
+type SpeedProgress struct {
+	Phase    string  `json:"phase"` // download, upload, jitter or done
+	Download float64 `json:"download"`
+	Upload   float64 `json:"upload"`
+	Jitter   float64 `json:"jitter"`
+}
+
+const (
+	downloadTestURL = "https://speed.cloudflare.com/__down?bytes=20000000"
+	uploadTestURL   = "https://speed.cloudflare.com/__up"
+	latencyTestURL  = "https://speed.cloudflare.com/__down?bytes=0"
+)
+
+// SpeedTest measures download, upload and idle jitter through the active proxy.
+func (s *CoreService) SpeedTest() (SpeedResult, error) {
+	client := s.proxyHTTPClient(15 * time.Second)
+	result := SpeedResult{}
+
+	s.emitSpeed(SpeedProgress{Phase: "download"})
+	down, err := measureDownload(client, downloadTestURL, func(mbps float64) {
+		result.Download = mbps
+		s.emitSpeed(SpeedProgress{Phase: "download", Download: mbps})
+	})
+	if err != nil {
+		return result, fmt.Errorf("загрузка: %w", err)
+	}
+	result.Download = down
+
+	s.emitSpeed(SpeedProgress{Phase: "upload", Download: down})
+	up, err := measureUpload(client, uploadTestURL, 8<<20, func(mbps float64) {
+		result.Upload = mbps
+		s.emitSpeed(SpeedProgress{Phase: "upload", Download: down, Upload: mbps})
+	})
+	if err != nil {
+		s.mgr.AddLog("warn", "спидтест выгрузки: "+err.Error())
+	} else {
+		result.Upload = up
+	}
+
+	s.emitSpeed(SpeedProgress{Phase: "jitter", Download: down, Upload: result.Upload})
+	jitter, err := measureJitter(client, latencyTestURL, 10, func(ms float64) {
+		result.Jitter = ms
+		s.emitSpeed(SpeedProgress{Phase: "jitter", Download: down, Upload: result.Upload, Jitter: ms})
+	})
+	if err != nil {
+		s.mgr.AddLog("warn", "спидтест джиттера: "+err.Error())
+	} else {
+		result.Jitter = jitter
+	}
+
+	s.emitSpeed(SpeedProgress{Phase: "done", Download: down, Upload: result.Upload, Jitter: result.Jitter})
+	return result, nil
+}
+
+func (s *CoreService) emitSpeed(p SpeedProgress) {
+	s.mgr.Emit("core:speedtest", p)
+}
+
+func measureDownload(client *http.Client, testURL string, progress func(float64)) (float64, error) {
 	start := time.Now()
-	resp, err := client.Get("https://speed.cloudflare.com/__down?bytes=20000000")
+	resp, err := client.Get(testURL)
 	if err != nil {
 		return 0, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("сервер ответил %s", resp.Status)
+	}
 
 	buf := make([]byte, 64*1024)
 	var total int64
@@ -661,10 +731,8 @@ func (s *CoreService) SpeedTest() (float64, error) {
 		if n > 0 {
 			total += int64(n)
 			if time.Since(lastEmit) >= 120*time.Millisecond {
-				sec := time.Since(start).Seconds()
-				if sec > 0 {
-					mbps := (float64(total) * 8) / (sec * 1_000_000)
-					s.mgr.Emit("core:speedtest", mbps)
+				if mbps := mbpsSince(total, start); mbps > 0 && progress != nil {
+					progress(mbps)
 				}
 				lastEmit = time.Now()
 			}
@@ -676,11 +744,112 @@ func (s *CoreService) SpeedTest() (float64, error) {
 			return 0, readErr
 		}
 	}
+	return mbpsSince(total, start), nil
+}
+
+type progressReader struct {
+	src    io.Reader
+	total  int64
+	read   int64
+	start  time.Time
+	last   time.Time
+	emit   func(float64)
+	period time.Duration
+}
+
+func (r *progressReader) Read(p []byte) (int, error) {
+	n, err := r.src.Read(p)
+	if n <= 0 {
+		return n, err
+	}
+	r.read += int64(n)
+	now := time.Now()
+	if now.Sub(r.last) >= r.period {
+		if r.emit != nil && r.total > 0 {
+			sec := now.Sub(r.start).Seconds()
+			if sec > 0 {
+				r.emit((float64(r.read) * 8) / (sec * 1_000_000))
+			}
+		}
+		r.last = now
+	}
+	return n, err
+}
+
+func measureUpload(client *http.Client, testURL string, size int, progress func(float64)) (float64, error) {
+	payload := make([]byte, size)
+	start := time.Now()
+	body := &progressReader{
+		src:    bytes.NewReader(payload),
+		total:  int64(size),
+		start:  start,
+		last:   start,
+		period: 120 * time.Millisecond,
+		emit:   progress,
+	}
+	req, err := http.NewRequest(http.MethodPost, testURL, body)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("сервер ответил %s", resp.Status)
+	}
+	return mbpsSince(int64(size), start), nil
+}
+
+// measureJitter follows Cloudflare's definition: the average distance between
+// consecutive unloaded RTT samples to the download endpoint with bytes=0.
+func measureJitter(client *http.Client, testURL string, samples int, progress func(float64)) (float64, error) {
+	if samples < 2 {
+		return 0, errors.New("нужно минимум два замера для джиттера")
+	}
+	rtts := make([]float64, 0, samples)
+	// The first request also pays for TCP/TLS setup. Drop it so jitter reflects
+	// variation on the established connection, like Cloudflare's own test.
+	for i := 0; i <= samples; i++ {
+		start := time.Now()
+		resp, err := client.Get(testURL)
+		if err != nil {
+			return 0, err
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return 0, fmt.Errorf("сервер ответил %s", resp.Status)
+		}
+		if i > 0 {
+			rtts = append(rtts, float64(time.Since(start).Microseconds())/1000)
+		}
+	}
+	jitter := averageJitter(rtts)
+	if progress != nil {
+		progress(jitter)
+	}
+	return jitter, nil
+}
+
+func averageJitter(samples []float64) float64 {
+	if len(samples) < 2 {
+		return 0
+	}
+	var sum float64
+	for i := 1; i < len(samples); i++ {
+		sum += math.Abs(samples[i] - samples[i-1])
+	}
+	return sum / float64(len(samples)-1)
+}
+
+func mbpsSince(bytes int64, start time.Time) float64 {
 	sec := time.Since(start).Seconds()
 	if sec <= 0 {
 		sec = 0.001
 	}
-	mbps := (float64(total) * 8) / (sec * 1_000_000)
-	s.mgr.Emit("core:speedtest", mbps)
-	return mbps, nil
+	return (float64(bytes) * 8) / (sec * 1_000_000)
 }

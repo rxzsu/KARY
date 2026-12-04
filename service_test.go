@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -166,6 +168,58 @@ func TestImportSubscriptionRejectsBadScheme(t *testing.T) {
 
 func b64(s string) string {
 	return base64.StdEncoding.EncodeToString([]byte(s))
+}
+
+func TestMeasureUpload(t *testing.T) {
+	const size = 1 << 20
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s, want POST", r.Method)
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read body: %v", err)
+		}
+		if len(body) != size {
+			t.Errorf("uploaded %d bytes, want %d", len(body), size)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	mbps, err := measureUpload(srv.Client(), srv.URL, size, nil)
+	if err != nil {
+		t.Fatalf("measureUpload: %v", err)
+	}
+	if mbps <= 0 {
+		t.Fatalf("upload speed = %v, want > 0", mbps)
+	}
+}
+
+func TestMeasureJitterAndAverageJitter(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(5 * time.Millisecond)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	reported := 0
+	jitter, err := measureJitter(srv.Client(), srv.URL, 5, func(float64) { reported++ })
+	if err != nil {
+		t.Fatalf("measureJitter: %v", err)
+	}
+	if jitter < 0 {
+		t.Fatalf("jitter = %v, want >= 0", jitter)
+	}
+	if reported != 1 {
+		t.Fatalf("progress callbacks = %d, want 1", reported)
+	}
+	if got := averageJitter([]float64{10, 12, 11}); math.Abs(got-1.5) > 1e-9 {
+		t.Fatalf("averageJitter = %v, want 1.5", got)
+	}
+	if got := averageJitter([]float64{10}); got != 0 {
+		t.Fatalf("averageJitter with one sample = %v, want 0", got)
+	}
 }
 
 func ageEncryptForTest(t *testing.T, plaintext string) (string, string) {
