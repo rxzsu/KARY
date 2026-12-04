@@ -47,6 +47,24 @@ func (s *CoreService) QuitApp() {
 	}
 }
 
+func (s *CoreService) IsAdmin() bool {
+	return core.IsAdmin()
+}
+
+func (s *CoreService) RestartAsAdmin() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	ps := fmt.Sprintf(`Start-Process -FilePath '%s' -Verb RunAs`, strings.ReplaceAll(exe, "'", "''"))
+	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	s.QuitApp()
+	return nil
+}
+
 func NewCoreService(mgr *core.Manager) *CoreService {
 	return &CoreService{mgr: mgr}
 }

@@ -12,6 +12,7 @@ const store = useCore()
 const now = ref(Date.now())
 const showLocations = ref(true)
 const showNetModal = ref(false)
+const showAdminModal = ref(false)
 const refreshing = ref(false)
 const pinging = ref(false)
 const checkingIP = ref(false)
@@ -83,6 +84,32 @@ async function handleRemoveProfile() {
   } catch (e: any) {
     showActionMsg(String(e?.message ?? 'Ошибка удаления'), false)
   }
+}
+
+const isTun = computed(() => Boolean((store.settings as any).tunMode))
+
+async function setMode(tun: boolean) {
+  if (isTun.value === tun) return
+  if (tun) {
+    try {
+      const admin = await CoreService.IsAdmin()
+      if (!admin) {
+        showAdminModal.value = true
+        return
+      }
+    } catch {
+      // Ignore if check fails
+    }
+  }
+  await store.saveSettings({ tunMode: tun } as any)
+  if (store.running) {
+    await store.reconnect()
+  }
+}
+
+async function confirmAdminRestart() {
+  await store.saveSettings({ tunMode: true } as any)
+  await CoreService.RestartAsAdmin()
 }
 
 async function handleCheckIP() {
@@ -222,7 +249,27 @@ function formatStack(n: any): string {
     >
       <!-- Левая колонка: статус, кнопка подключения и метрики -->
       <div class="flex min-h-0 flex-col justify-between">
-        <div class="flex items-center justify-end">
+        <div class="flex items-center justify-between">
+          <div class="relative flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1 backdrop-blur-xl">
+            <button
+              v-for="m in [
+                { id: false, label: 'Прокси' },
+                { id: true, label: 'TUN' },
+              ]"
+              :key="String(m.id)"
+              class="relative z-10 rounded-full px-3 py-1 text-[11.5px] font-medium transition-colors"
+              :class="isTun === m.id ? 'text-[#050506]' : 'text-white/60 hover:text-white'"
+              @click="setMode(m.id)"
+            >
+              <motion.span
+                v-if="isTun === m.id"
+                layout-id="home-mode-pill"
+                class="absolute inset-0 -z-10 rounded-full bg-white shadow-sm"
+                :transition="{ type: 'spring', stiffness: 420, damping: 24, mass: 0.9 }"
+              />
+              {{ m.label }}
+            </button>
+          </div>
 
           <div class="flex items-center gap-2">
             <div
@@ -547,6 +594,36 @@ function formatStack(n: any): string {
         </div>
       </aside>
     </div>
+    <!-- Модалка запроса прав администратора для TUN -->
+    <Transition name="fade">
+      <div
+        v-if="showAdminModal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-md"
+        @click.self="showAdminModal = false"
+      >
+        <div class="w-full max-w-[380px] rounded-[26px] border border-white/12 bg-[#0c0c10]/95 p-5 shadow-2xl backdrop-blur-2xl">
+          <h3 class="text-[15.5px] font-semibold text-white">Нужны права администратора</h3>
+          <p class="mt-2 text-[12.5px] leading-relaxed text-white/60">
+            Для работы TUN-режима (системного VPN) требуется запустить KARY от имени администратора.
+          </p>
+          <div class="mt-5 flex items-center gap-2.5">
+            <button
+              class="flex-1 rounded-full border border-white/12 py-2 text-[12.5px] font-medium text-white/70 transition hover:bg-white/[0.06] hover:text-white"
+              @click="showAdminModal = false"
+            >
+              Отмена
+            </button>
+            <button
+              class="flex-1 rounded-full bg-white py-2 text-[12.5px] font-semibold text-[#050506] transition hover:bg-white/90"
+              @click="confirmAdminRestart"
+            >
+              Перезапустить
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
     <!-- Всплывающее окно проверки IP и скорости -->
     <Transition name="fade">
       <div
