@@ -71,6 +71,7 @@ func (s *CoreService) RestartAsAdmin() error {
 	}
 	ps := fmt.Sprintf(`Start-Process -FilePath '%s' -Verb RunAs`, strings.ReplaceAll(exe, "'", "''"))
 	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps)
+	core.HideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -444,7 +445,9 @@ func (s *CoreService) ListProcesses() []string {
 	if runtime.GOOS != "windows" {
 		return []string{}
 	}
-	out, err := exec.Command("tasklist", "/FO", "CSV", "/NH").Output()
+	cmd := exec.Command("tasklist", "/FO", "CSV", "/NH")
+	core.HideWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return []string{}
 	}
@@ -811,7 +814,9 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 		}
 	}
 
-	if err := exec.Command(tmpPath).Start(); err != nil {
+	installer := exec.Command(tmpPath)
+	core.HideWindow(installer)
+	if err := installer.Start(); err != nil {
 		return err
 	}
 	s.QuitApp()
