@@ -35,7 +35,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-bun-
 
+      - name: Cache Wails v3 CLI
+        id: cache-wails
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin
+          key: ${{ runner.os }}-wails3-v3.1.0
+
       - name: Install Wails v3 CLI
+        if: steps.cache-wails.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
       - name: Build KARY
@@ -45,7 +53,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path cmd/installer/payload | Out-Null
-          7z a -txz -mx=6 -mmt=on cmd/installer/payload/kary.exe.xz bin/kary.exe
+          7z a -txz -mx=3 -mmt=on cmd/installer/payload/kary.exe.xz bin/kary.exe
 
       - name: Build KARY-Setup.exe
         shell: pwsh
