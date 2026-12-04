@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Events } from '@wailsio/runtime'
+import { motion } from 'motion-v'
 import LightRays from '../components/LightRays.vue'
 import { useCore } from '../stores/core'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
@@ -17,6 +18,7 @@ const checkingIP = ref(false)
 const testingSpeed = ref(false)
 const ipInfo = ref<IPInfo | null>(null)
 const speedMbps = ref<number | null>(null)
+const netErr = ref('')
 const actionMsg = ref<{ text: string; ok: boolean } | null>(null)
 let timer: number | undefined
 let msgTimer: number | undefined
@@ -53,6 +55,26 @@ async function handlePing() {
   }
 }
 
+async function handlePickBest() {
+  if (pinging.value || !store.nodes.length) return
+  pinging.value = true
+  try {
+    await store.pingAll()
+    const valid = store.nodes.filter((n) => n.delay >= 0).sort((a, b) => a.delay - b.delay)
+    if (!valid.length) {
+      showActionMsg('Нет доступных серверов', false)
+      return
+    }
+    const best = valid[0]
+    await store.selectNode(best.tag)
+    showActionMsg(`Лучший: ${cleanNodeName(best.name)} (${best.delay} мс)`, true)
+  } catch (e: any) {
+    showActionMsg(String(e?.message ?? 'Ошибка автовыбора'), false)
+  } finally {
+    pinging.value = false
+  }
+}
+
 async function handleRemoveProfile() {
   if (!store.activeProfile?.id) return
   try {
@@ -66,10 +88,11 @@ async function handleRemoveProfile() {
 async function handleCheckIP() {
   if (checkingIP.value) return
   checkingIP.value = true
+  netErr.value = ''
   try {
     ipInfo.value = await CoreService.CheckIP()
   } catch (e: any) {
-    showActionMsg(String(e?.message ?? 'Ошибка проверки IP'), false)
+    netErr.value = String(e?.message ?? 'Не удалось проверить IP')
   } finally {
     checkingIP.value = false
   }
@@ -78,10 +101,11 @@ async function handleCheckIP() {
 async function handleSpeedTest() {
   if (testingSpeed.value) return
   testingSpeed.value = true
+  netErr.value = ''
   try {
     speedMbps.value = await CoreService.SpeedTest()
   } catch (e: any) {
-    showActionMsg(String(e?.message ?? 'Ошибка спидтеста'), false)
+    netErr.value = String(e?.message ?? 'Не удалось замерить скорость')
   } finally {
     testingSpeed.value = false
   }
@@ -382,6 +406,22 @@ function formatStack(n: any): string {
               </svg>
             </button>
             <button
+              v-if="store.nodes.length"
+              class="flex h-6 w-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/60 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+              title="Автовыбор лучшего сервера"
+              :disabled="store.busy || pinging"
+              @click="handlePickBest"
+            >
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M8 1.5 9.8 5.6l4.4.5-3.3 3 1 4.4L8 11.2 4.1 13.5l1-4.4-3.3-3 4.4-.5L8 1.5Z"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
               v-if="store.activeProfile"
               class="flex h-6 w-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/50 transition hover:border-rose-400/40 hover:text-rose-400 disabled:opacity-40"
               title="Удалить подписку"
@@ -543,11 +583,11 @@ function formatStack(n: any): string {
           </div>
 
           <!-- Блок IP -->
-          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4">
             <div class="flex items-center justify-between">
-              <span class="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40">Внешний IP</span>
+              <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Внешний IP</span>
               <button
-                class="rounded-full bg-white px-3.5 py-1 text-[11.5px] font-semibold text-[#050506] shadow-sm transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-50"
+                class="rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[11px] font-medium text-white/90 transition hover:bg-white/[0.15] active:scale-[0.97] disabled:opacity-50"
                 :disabled="checkingIP"
                 @click="handleCheckIP"
               >
@@ -563,23 +603,26 @@ function formatStack(n: any): string {
               />
               <div class="min-w-0">
                 <div class="text-[16px] font-semibold tabular-nums tracking-tight text-white">{{ ipInfo.ip }}</div>
-                <div class="truncate text-[12.5px] text-white/70">
+                <div class="truncate text-[12px] text-white/65">
                   {{ ipInfo.country }}{{ ipInfo.city ? `, ${ipInfo.city}` : '' }}
                 </div>
-                <div v-if="ipInfo.isp" class="truncate text-[11px] text-white/40">{{ ipInfo.isp }}</div>
+                <div v-if="ipInfo.isp || (ipInfo as any).source" class="truncate text-[11px] text-white/40">
+                  {{ ipInfo.isp }}<span v-if="(ipInfo as any).source"> · {{ (ipInfo as any).source }}</span>
+                </div>
               </div>
             </div>
-            <div v-else class="mt-3 text-[12.5px] leading-relaxed text-white/45">
-              Нажмите «Проверить», чтобы узнать текущий IP и страну
+            <div v-else class="mt-3 flex items-center justify-between text-[12px] text-white/40">
+              <span>Статус</span>
+              <span>Не проверено</span>
             </div>
           </div>
 
           <!-- Блок Спидтеста в стиле Speedtest Ookla -->
-          <div class="mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+          <div class="mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4">
             <div class="flex items-center justify-between">
-              <span class="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/40">Скорость загрузки</span>
+              <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Скорость загрузки</span>
               <button
-                class="rounded-full bg-white px-3.5 py-1 text-[11.5px] font-semibold text-[#050506] shadow-sm transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-50"
+                class="rounded-full bg-white px-3.5 py-1 text-[11px] font-semibold text-[#050506] shadow-sm transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-50"
                 :disabled="testingSpeed"
                 @click="handleSpeedTest"
               >
@@ -588,7 +631,7 @@ function formatStack(n: any): string {
             </div>
 
             <div class="relative mt-2 flex flex-col items-center justify-center">
-              <svg class="h-32 w-52 overflow-visible" viewBox="0 0 200 120">
+              <svg class="h-36 w-56 overflow-visible" viewBox="0 0 200 124">
                 <defs>
                   <linearGradient id="ookla-arc" x1="0%" y1="0%" x2="100%" y2="0%">
                     <stop offset="0%" stop-color="#38bdf8" />
@@ -596,12 +639,20 @@ function formatStack(n: any): string {
                     <stop offset="100%" stop-color="#a7f3d0" />
                   </linearGradient>
                 </defs>
+                <!-- Внешняя тонкая шкала -->
+                <path
+                  d="M 16 106 A 88 88 0 1 1 184 106"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.06)"
+                  stroke-width="1.5"
+                  stroke-dasharray="2 8"
+                />
                 <!-- Фоновая дуга -->
                 <path
                   d="M 24 104 A 80 80 0 1 1 176 104"
                   fill="none"
-                  stroke="rgba(255,255,255,0.08)"
-                  stroke-width="10"
+                  stroke="rgba(255,255,255,0.07)"
+                  stroke-width="8"
                   stroke-linecap="round"
                 />
                 <!-- Заполняющаяся дуга -->
@@ -609,24 +660,44 @@ function formatStack(n: any): string {
                   d="M 24 104 A 80 80 0 1 1 176 104"
                   fill="none"
                   stroke="url(#ookla-arc)"
-                  stroke-width="10"
+                  stroke-width="8"
                   stroke-linecap="round"
                   stroke-dasharray="345"
                   :stroke-dashoffset="345 - 345 * Math.min(1, (speedMbps ?? 0) / 200)"
                   class="transition-all duration-700 ease-out"
+                  style="filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.35))"
                 />
               </svg>
-              <div class="absolute bottom-2 flex flex-col items-center">
-                <span class="text-[30px] font-semibold tabular-nums leading-none tracking-tight text-white">
-                  {{ speedMbps !== null ? speedMbps.toFixed(1) : '—' }}
+              <div class="absolute bottom-3 flex flex-col items-center">
+                <span class="text-[32px] font-semibold tabular-nums leading-none tracking-tight text-white">
+                  {{ speedMbps !== null ? speedMbps.toFixed(1) : '0.0' }}
                 </span>
-                <span class="mt-1 text-[11px] font-medium text-white/45">Мбит/с</span>
+                <span class="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/40">Мбит/с</span>
               </div>
             </div>
           </div>
         </div>
       </div>
     </Transition>
+
+    <!-- Всплывающее toast-уведомление сбоку экрана -->
+    <motion.div
+      v-if="actionMsg || netErr"
+      :initial="{ opacity: 0, x: 24, scale: 0.96 }"
+      :animate="{ opacity: 1, x: 0, scale: 1 }"
+      :transition="{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }"
+      class="fixed bottom-20 right-6 z-50 flex max-w-[320px] items-center gap-3 overflow-hidden rounded-2xl border border-white/[0.1] bg-[#070709]/95 px-4 py-3 text-[12px] font-medium text-white/95 shadow-[0_16px_40px_rgba(0,0,0,0.8)] backdrop-blur-2xl"
+    >
+      <span
+        class="h-5 w-1 shrink-0 rounded-full"
+        :class="
+          netErr || (actionMsg && !actionMsg.ok)
+            ? 'bg-rose-500 shadow-[0_0_14px_rgba(244,63,94,0.95)]'
+            : 'bg-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.9)]'
+        "
+      />
+      <span class="min-w-0 break-words leading-snug">{{ netErr || actionMsg?.text }}</span>
+    </motion.div>
 
     <!-- Верхняя gooey-пилюля при обновлении или пинге (не блокирует интерфейс) -->
     <Transition name="fade">

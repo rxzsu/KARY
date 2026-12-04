@@ -356,6 +356,7 @@ type IPInfo struct {
 	CountryCode string `json:"countryCode"`
 	City        string `json:"city"`
 	ISP         string `json:"isp"`
+	Source      string `json:"source"`
 }
 
 func (s *CoreService) proxyHTTPClient(timeout time.Duration) *http.Client {
@@ -369,36 +370,108 @@ func (s *CoreService) proxyHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: tr}
 }
 
-// CheckIP fetches the current public IP and location (through the VPN when running).
+// CheckIP fetches the current public IP and location using 3 providers with fallback.
 func (s *CoreService) CheckIP() (IPInfo, error) {
-	client := s.proxyHTTPClient(8 * time.Second)
-	resp, err := client.Get("http://ip-api.com/json/?fields=status,message,query,countryCode,country,city,isp")
-	if err != nil {
-		return IPInfo{}, err
+	client := s.proxyHTTPClient(6 * time.Second)
+	var lastErr error
+
+	// 1. ip-api.com
+	if resp, err := client.Get("http://ip-api.com/json/?fields=status,message,query,countryCode,country,city,isp"); err == nil {
+		var res struct {
+			Status      string `json:"status"`
+			Message     string `json:"message"`
+			Query       string `json:"query"`
+			CountryCode string `json:"countryCode"`
+			Country     string `json:"country"`
+			City        string `json:"city"`
+			ISP         string `json:"isp"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&res)
+		_ = resp.Body.Close()
+		if err == nil && res.Status == "success" && res.Query != "" {
+			return IPInfo{
+				IP:          res.Query,
+				Country:     res.Country,
+				CountryCode: res.CountryCode,
+				City:        res.City,
+				ISP:         res.ISP,
+				Source:      "ip-api.com",
+			}, nil
+		}
+		if err != nil {
+			lastErr = err
+		} else {
+			lastErr = fmt.Errorf("ip-api: %s", res.Message)
+		}
+	} else {
+		lastErr = err
 	}
-	defer resp.Body.Close()
-	var res struct {
-		Status      string `json:"status"`
-		Message     string `json:"message"`
-		Query       string `json:"query"`
-		CountryCode string `json:"countryCode"`
-		Country     string `json:"country"`
-		City        string `json:"city"`
-		ISP         string `json:"isp"`
+
+	// 2. ipwho.is
+	if resp, err := client.Get("https://ipwho.is/"); err == nil {
+		var res struct {
+			Success     bool   `json:"success"`
+			Message     string `json:"message"`
+			IP          string `json:"ip"`
+			Country     string `json:"country"`
+			CountryCode string `json:"country_code"`
+			City        string `json:"city"`
+			Connection  struct {
+				ISP string `json:"isp"`
+			} `json:"connection"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&res)
+		_ = resp.Body.Close()
+		if err == nil && res.Success && res.IP != "" {
+			return IPInfo{
+				IP:          res.IP,
+				Country:     res.Country,
+				CountryCode: res.CountryCode,
+				City:        res.City,
+				ISP:         res.Connection.ISP,
+				Source:      "ipwho.is",
+			}, nil
+		}
+		if err != nil {
+			lastErr = err
+		} else {
+			lastErr = fmt.Errorf("ipwho.is: %s", res.Message)
+		}
+	} else {
+		lastErr = err
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
-		return IPInfo{}, err
+
+	// 3. ipinfo.io
+	if resp, err := client.Get("https://ipinfo.io/json"); err == nil {
+		var res struct {
+			IP      string `json:"ip"`
+			Country string `json:"country"`
+			City    string `json:"city"`
+			Org     string `json:"org"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&res)
+		_ = resp.Body.Close()
+		if err == nil && res.IP != "" {
+			return IPInfo{
+				IP:          res.IP,
+				Country:     res.Country,
+				CountryCode: res.Country,
+				City:        res.City,
+				ISP:         res.Org,
+				Source:      "ipinfo.io",
+			}, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+	} else {
+		lastErr = err
 	}
-	if res.Status != "success" {
-		return IPInfo{}, fmt.Errorf("ip-api: %s", res.Message)
+
+	if lastErr == nil {
+		lastErr = fmt.Errorf("не удалось определить IP")
 	}
-	return IPInfo{
-		IP:          res.Query,
-		Country:     res.Country,
-		CountryCode: res.CountryCode,
-		City:        res.City,
-		ISP:         res.ISP,
-	}, nil
+	return IPInfo{}, lastErr
 }
 
 type UpdateInfo struct {

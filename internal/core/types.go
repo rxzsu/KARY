@@ -58,8 +58,10 @@ type Settings struct {
 	SystemProxy   bool   `json:"systemProxy"`
 	LaunchAtLogin bool   `json:"launchAtLogin"`
 	PingMethod    string `json:"pingMethod"`  // proxy_get, proxy_head, tcp, icmp
-	PingDisplay   string `json:"pingDisplay"` // dot, ms, both
-	BetaChannel   bool   `json:"betaChannel"` // receive pre-release updates
+	PingDisplay   string      `json:"pingDisplay"` // dot, ms, both
+	BetaChannel   bool        `json:"betaChannel"` // receive pre-release updates
+	TunMode       bool        `json:"tunMode"`     // enable TUN (wintun) system-wide VPN
+	CustomRules   []RouteRule `json:"customRules,omitempty"`
 }
 
 // State is the snapshot the UI renders.

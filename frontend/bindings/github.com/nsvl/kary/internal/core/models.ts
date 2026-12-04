@@ -113,6 +113,12 @@ export interface Settings {
      * receive pre-release updates
      */
     "betaChannel": boolean;
+
+    /**
+     * enable TUN (wintun) system-wide VPN
+     */
+    "tunMode": boolean;
+    "customRules"?: RouteRule[] | null;
 }
 
 /**
