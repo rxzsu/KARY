@@ -15,6 +15,7 @@ import { useCore } from './stores/core'
 const store = useCore()
 const showSidebar = ref(true)
 const isTray = window.location.hash === '#/tray'
+const isMobile = Boolean((window as any).KaryAndroid) || /Android|iPhone|iPad/i.test(navigator.userAgent)
 const updateInfo = ref<UpdateInfo | null>(null)
 const updating = ref(false)
 const updateErr = ref('')
@@ -91,7 +92,7 @@ onMounted(async () => {
     @contextmenu="onContextMenu"
     @click="closeCtx"
   >
-    <TitleBar />
+    <TitleBar v-if="!isMobile" />
     <div class="flex min-h-0 flex-1">
       <main class="relative min-w-0 flex-1">
         <Transition name="fade" mode="out-in">
