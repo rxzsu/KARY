@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { motion } from 'motion-v'
 import { useCore } from '../stores/core'
+import StyledSelect from '../components/StyledSelect.vue'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
 
 const store = useCore()
@@ -59,6 +60,31 @@ const customRules = ref<Array<{ kind: string; value: string; target: string }>>(
 const ruleKind = ref('domain_suffix')
 const ruleValue = ref('')
 const ruleTarget = ref('direct')
+
+const ruleKindOptions = [
+  { value: 'domain_suffix', label: 'Домен / суффикс' },
+  { value: 'ip_cidr', label: 'IP / CIDR' },
+  { value: 'process_name', label: 'Процесс (.exe)' },
+]
+const ruleTargetOptions = [
+  { value: 'direct', label: 'Напрямую' },
+  { value: 'proxy', label: 'Через VPN' },
+  { value: 'block', label: 'Блокировать' },
+]
+
+function kindLabel(kind: string) {
+  return ruleKindOptions.find((o) => o.value === kind)?.label ?? kind
+}
+
+function targetLabel(target: string) {
+  return ruleTargetOptions.find((o) => o.value === target)?.label ?? target
+}
+
+function targetTone(target: string) {
+  if (target === 'direct') return 'bg-emerald-400/10 text-emerald-300'
+  if (target === 'block') return 'bg-rose-400/10 text-rose-300'
+  return 'bg-sky-400/10 text-sky-300'
+}
 
 function addRule() {
   const val = ruleValue.value.trim()
@@ -342,33 +368,20 @@ async function save() {
             </button>
           </div>
         </div>
-        <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5">
-          <div class="flex flex-wrap gap-2">
-            <select
-              v-model="ruleKind"
-              class="rounded-xl border border-white/10 bg-black/50 px-2.5 py-1.5 text-[12px] text-white/85 outline-none"
-            >
-              <option value="domain_suffix">Домен / суффикс</option>
-              <option value="ip_cidr">IP / CIDR</option>
-              <option value="process_name">Процесс (.exe)</option>
-            </select>
+        <div class="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <StyledSelect v-model="ruleKind" :options="ruleKindOptions" class="min-w-[168px]" />
             <input
               v-model="ruleValue"
               type="text"
               placeholder="example.com или chrome.exe"
-              class="min-w-[140px] flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] text-white/90 outline-none focus:border-white/30"
+              class="min-w-[140px] flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] text-white/90 outline-none transition focus:border-white/30 focus:bg-white/[0.05]"
               @keyup.enter="addRule"
             />
-            <select
-              v-model="ruleTarget"
-              class="rounded-xl border border-white/10 bg-black/50 px-2.5 py-1.5 text-[12px] text-white/85 outline-none"
-            >
-              <option value="direct">Напрямую</option>
-              <option value="proxy">Через VPN</option>
-              <option value="block">Блокировать</option>
-            </select>
+            <StyledSelect v-model="ruleTarget" :options="ruleTargetOptions" class="min-w-[132px]" />
             <button
-              class="rounded-xl bg-white px-3 py-1.5 text-[12px] font-semibold text-[#050506] transition hover:bg-white/90"
+              class="flex h-[31px] w-[31px] items-center justify-center rounded-xl bg-white text-[17px] font-medium leading-none text-[#050506] transition hover:bg-white/90 active:scale-95"
+              title="Добавить правило"
               @click="addRule"
             >
               +
@@ -382,17 +395,22 @@ async function save() {
               class="flex items-center justify-between px-3 py-2 text-[12px]"
             >
               <div class="flex min-w-0 items-center gap-2">
-                <span class="rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/55">{{ r.kind }}</span>
+                <span class="shrink-0 rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/55">
+                  {{ kindLabel(r.kind) }}
+                </span>
                 <span class="truncate font-medium text-white/90">{{ r.value }}</span>
               </div>
-              <div class="flex shrink-0 items-center gap-2.5">
-                <span
-                  class="text-[11px]"
-                  :class="r.target === 'direct' ? 'text-emerald-400' : r.target === 'block' ? 'text-rose-400' : 'text-sky-300'"
-                >
-                  {{ r.target === 'direct' ? 'Напрямую' : r.target === 'block' ? 'Блок' : 'VPN' }}
+              <div class="flex shrink-0 items-center gap-2">
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-medium" :class="targetTone(r.target)">
+                  {{ targetLabel(r.target) }}
                 </span>
-                <button class="text-white/40 transition hover:text-rose-400" @click="removeRule(idx)">✕</button>
+                <button
+                  class="flex h-5 w-5 items-center justify-center rounded-full text-[11px] text-white/35 transition hover:bg-white/[0.08] hover:text-rose-400"
+                  title="Удалить правило"
+                  @click="removeRule(idx)"
+                >
+                  ✕
+                </button>
               </div>
             </div>
           </div>

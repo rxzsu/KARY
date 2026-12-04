@@ -5,7 +5,7 @@ import { motion } from 'motion-v'
 import LightRays from '../components/LightRays.vue'
 import { useCore } from '../stores/core'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
-import type { IPInfo } from '../../bindings/github.com/nsvl/kary/models'
+import type { IPInfo, SpeedResult } from '../../bindings/github.com/nsvl/kary/models'
 import { delayLabel, delayTone, fmtSpeed, fmtUptime } from '../lib/format'
 
 const store = useCore()
@@ -18,7 +18,10 @@ const pinging = ref(false)
 const checkingIP = ref(false)
 const testingSpeed = ref(false)
 const ipInfo = ref<IPInfo | null>(null)
-const speedMbps = ref<number | null>(null)
+const speed = ref<SpeedResult>({ download: 0, upload: 0, jitter: 0 })
+const speedRan = ref(false)
+type SpeedPhase = 'idle' | 'download' | 'upload' | 'jitter'
+const speedPhase = ref<SpeedPhase>('idle')
 const netErr = ref('')
 const actionMsg = ref<{ text: string; ok: boolean } | null>(null)
 let timer: number | undefined
@@ -137,23 +140,40 @@ async function handleSpeedTest() {
   if (testingSpeed.value) return
   testingSpeed.value = true
   netErr.value = ''
+  speedRan.value = true
+  speed.value = { download: 0, upload: 0, jitter: 0 }
+  speedPhase.value = 'download'
   try {
-    speedMbps.value = await CoreService.SpeedTest()
+    const result = await CoreService.SpeedTest()
+    speed.value = { download: result.download, upload: result.upload, jitter: result.jitter }
   } catch (e: any) {
     netErr.value = String(e?.message ?? 'Не удалось замерить скорость')
   } finally {
     testingSpeed.value = false
+    speedPhase.value = 'idle'
   }
 }
+
+const phaseLabel = computed(() => {
+  if (speedPhase.value === 'download') return 'Загрузка…'
+  if (speedPhase.value === 'upload') return 'Выгрузка…'
+  if (speedPhase.value === 'jitter') return 'Джиттер…'
+  return 'Замер…'
+})
 
 let unsubSpeed: (() => void) | undefined
 
 onMounted(() => {
   timer = window.setInterval(() => (now.value = Date.now()), 1000)
   unsubSpeed = Events.On('core:speedtest', (e) => {
-    if (testingSpeed.value && typeof e.data === 'number') {
-      speedMbps.value = e.data
+    if (!testingSpeed.value) return
+    const data = e.data as Partial<SpeedResult> & { phase?: string }
+    if (data.phase === 'download' || data.phase === 'upload' || data.phase === 'jitter') {
+      speedPhase.value = data.phase
     }
+    if (typeof data.download === 'number') speed.value.download = data.download
+    if (typeof data.upload === 'number') speed.value.upload = data.upload
+    if (typeof data.jitter === 'number') speed.value.jitter = data.jitter
   })
 })
 onBeforeUnmount(() => {
@@ -402,8 +422,8 @@ function formatStack(n: any): string {
           </div>
 
           <div class="flex shrink-0 items-center gap-2.5">
-            <span v-if="speedMbps !== null" class="text-[12px] font-semibold tabular-nums text-emerald-300">
-              {{ speedMbps.toFixed(1) }} Мбит/с
+            <span v-if="speedRan" class="text-[11.5px] font-semibold tabular-nums text-emerald-300">
+              {{ speed.download.toFixed(1) }}↓ {{ speed.upload.toFixed(1) }}↑ · {{ speed.jitter.toFixed(0) }} мс
             </span>
             <button
               class="rounded-full border border-white/12 bg-white/[0.08] px-3.5 py-1 text-[11.5px] font-medium text-white/90 transition hover:bg-white/[0.15]"
@@ -705,13 +725,13 @@ function formatStack(n: any): string {
           <!-- Блок Спидтеста в стиле Speedtest Ookla -->
           <div class="mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4">
             <div class="flex items-center justify-between">
-              <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Скорость загрузки</span>
+              <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Скорость соединения</span>
               <button
                 class="rounded-full bg-white px-3.5 py-1 text-[11px] font-semibold text-[#050506] shadow-sm transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-50"
                 :disabled="testingSpeed"
                 @click="handleSpeedTest"
               >
-                {{ testingSpeed ? 'Замер…' : 'Замерить' }}
+                {{ testingSpeed ? phaseLabel : 'Замерить' }}
               </button>
             </div>
 
@@ -748,16 +768,37 @@ function formatStack(n: any): string {
                   stroke-width="8"
                   stroke-linecap="round"
                   stroke-dasharray="345"
-                  :stroke-dashoffset="345 - 345 * Math.min(1, (speedMbps ?? 0) / 200)"
+                  :stroke-dashoffset="345 - 345 * Math.min(1, speed.download / 200)"
                   class="transition-all duration-700 ease-out"
                   style="filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.35))"
                 />
               </svg>
               <div class="absolute bottom-3 flex flex-col items-center">
                 <span class="text-[32px] font-semibold tabular-nums leading-none tracking-tight text-white">
-                  {{ speedMbps !== null ? speedMbps.toFixed(1) : '0.0' }}
+                  {{ speedRan ? speed.download.toFixed(1) : '0.0' }}
                 </span>
-                <span class="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/40">Мбит/с</span>
+                <span class="mt-1 text-[10px] font-medium uppercase tracking-wider text-white/40">Загрузка · Мбит/с</span>
+              </div>
+            </div>
+
+            <div class="mt-3 grid grid-cols-2 gap-2.5">
+              <div class="rounded-xl border border-white/[0.08] bg-black/25 px-3 py-2.5">
+                <div class="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-white/40">Выгрузка</div>
+                <div class="mt-1 flex items-baseline gap-1.5">
+                  <span class="text-[17px] font-semibold tabular-nums text-white/90">
+                    {{ speedRan ? speed.upload.toFixed(1) : '—' }}
+                  </span>
+                  <span class="text-[10px] text-white/40">Мбит/с</span>
+                </div>
+              </div>
+              <div class="rounded-xl border border-white/[0.08] bg-black/25 px-3 py-2.5">
+                <div class="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-white/40">Джиттер</div>
+                <div class="mt-1 flex items-baseline gap-1.5">
+                  <span class="text-[17px] font-semibold tabular-nums text-white/90">
+                    {{ speedRan ? speed.jitter.toFixed(1) : '—' }}
+                  </span>
+                  <span class="text-[10px] text-white/40">мс</span>
+                </div>
               </div>
             </div>
           </div>
