@@ -12,11 +12,11 @@ const items: { id: Tab; label: string; path: string }[] = [
 </script>
 
 <template>
-  <nav class="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/[0.04] p-1 backdrop-blur-xl">
+  <nav class="fixed bottom-4 left-1/2 z-30 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-0.5 rounded-full bg-white/[0.04] p-1 backdrop-blur-xl sm:gap-1">
     <button
       v-for="item in items"
       :key="item.id"
-      class="flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-medium transition-all duration-200 active:scale-95"
+      class="flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium transition-all duration-200 active:scale-95 sm:gap-2 sm:px-4 sm:text-[12px]"
       :class="
         store.tab === item.id
           ? 'bg-white text-[#050506] shadow-sm'
