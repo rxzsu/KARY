@@ -8,6 +8,11 @@ import (
 // BuildConfig renders a sing-box config for the given nodes.
 // Traffic is routed through a selector group so the UI can switch nodes live.
 func BuildConfig(nodes []Node, rules []RouteRule, activeTag string, mixedPort, clashPort int, secret string) ([]byte, error) {
+	return BuildConfigWithTun(nodes, rules, activeTag, mixedPort, clashPort, secret, false)
+}
+
+// BuildConfigWithTun renders a sing-box config with optional TUN inbound.
+func BuildConfigWithTun(nodes []Node, rules []RouteRule, activeTag string, mixedPort, clashPort int, secret string, tunMode bool) ([]byte, error) {
 	if len(nodes) == 0 {
 		return nil, fmt.Errorf("нет доступных узлов")
 	}
@@ -52,6 +57,25 @@ func BuildConfig(nodes []Node, rules []RouteRule, activeTag string, mixedPort, c
 		finalTarget = "proxy"
 	}
 
+	inbounds := []map[string]any{
+		{
+			"type":        "mixed",
+			"tag":         "mixed-in",
+			"listen":      "127.0.0.1",
+			"listen_port": mixedPort,
+		},
+	}
+	if tunMode {
+		inbounds = append(inbounds, map[string]any{
+			"type":         "tun",
+			"tag":          "tun-in",
+			"address":      []string{"172.19.0.1/30"},
+			"auto_route":   true,
+			"strict_route": true,
+			"stack":        "system",
+		})
+	}
+
 	cfg := map[string]any{
 		"log": map[string]any{
 			"level":     "info",
@@ -64,14 +88,7 @@ func BuildConfig(nodes []Node, rules []RouteRule, activeTag string, mixedPort, c
 				"default_mode":        "rule",
 			},
 		},
-		"inbounds": []map[string]any{
-			{
-				"type":        "mixed",
-				"tag":         "mixed-in",
-				"listen":      "127.0.0.1",
-				"listen_port": mixedPort,
-			},
-		},
+		"inbounds": inbounds,
 		"outbounds": outbounds,
 		"route": map[string]any{
 			"rules":                 routeRules,

@@ -236,6 +236,8 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	m.settings.SystemProxy = patch.SystemProxy
 	m.settings.LaunchAtLogin = patch.LaunchAtLogin
 	m.settings.BetaChannel = patch.BetaChannel
+	m.settings.TunMode = patch.TunMode
+	m.settings.CustomRules = patch.CustomRules
 	if patch.PingMethod != "" {
 		m.settings.PingMethod = patch.PingMethod
 	}
@@ -313,7 +315,9 @@ func (m *Manager) Start() error {
 		return fmt.Errorf("порт управления %d занят", port)
 	}
 
-	cfg, err := BuildConfig(p.Nodes, p.Rules, m.settings.ActiveNode, m.settings.MixedPort, m.settings.ClashPort, m.settings.ClashSecret)
+	allRules := append([]RouteRule(nil), m.settings.CustomRules...)
+	allRules = append(allRules, p.Rules...)
+	cfg, err := BuildConfigWithTun(p.Nodes, allRules, m.settings.ActiveNode, m.settings.MixedPort, m.settings.ClashPort, m.settings.ClashSecret, m.settings.TunMode)
 	if err != nil {
 		m.mu.Unlock()
 		return err

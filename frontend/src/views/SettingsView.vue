@@ -11,6 +11,29 @@ const autostart = ref(store.settings.launchAtLogin)
 const pingMethod = ref((store.settings as any).pingMethod || 'proxy_get')
 const pingDisplay = ref((store.settings as any).pingDisplay || 'ms')
 const betaChannel = ref(Boolean((store.settings as any).betaChannel))
+const tunMode = ref(Boolean((store.settings as any).tunMode))
+const customRules = ref<Array<{ kind: string; value: string; target: string }>>(
+  Array.isArray((store.settings as any).customRules) ? [...(store.settings as any).customRules] : [],
+)
+const ruleKind = ref('domain_suffix')
+const ruleValue = ref('')
+const ruleTarget = ref('direct')
+
+function addRule() {
+  const val = ruleValue.value.trim()
+  if (!val) return
+  customRules.value = [...customRules.value, { kind: ruleKind.value, value: val, target: ruleTarget.value }]
+  ruleValue.value = ''
+}
+
+function addPresetRule(kind: string, value: string, target: string) {
+  if (customRules.value.some((r) => r.kind === kind && r.value === value)) return
+  customRules.value = [...customRules.value, { kind, value, target }]
+}
+
+function removeRule(idx: number) {
+  customRules.value = customRules.value.filter((_, i) => i !== idx)
+}
 const saved = ref('')
 const failed = ref(false)
 const checkingUpdate = ref(false)
@@ -43,6 +66,8 @@ watch(
     pingMethod.value = (s as any).pingMethod || 'proxy_get'
     pingDisplay.value = (s as any).pingDisplay || 'ms'
     betaChannel.value = Boolean((s as any).betaChannel)
+    tunMode.value = Boolean((s as any).tunMode)
+    customRules.value = Array.isArray((s as any).customRules) ? [...(s as any).customRules] : []
   },
   { deep: true },
 )
@@ -58,6 +83,8 @@ async function save() {
       pingMethod: pingMethod.value,
       pingDisplay: pingDisplay.value,
       betaChannel: betaChannel.value,
+      tunMode: tunMode.value,
+      customRules: customRules.value,
     } as any)
     saved.value = 'Сохранено'
   } catch (e: any) {
@@ -144,6 +171,23 @@ async function save() {
 
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
+              <div class="text-[13px] font-medium text-white/90">TUN-режим (системный VPN)</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">заворачивает весь трафик ПК (игры, Discord); нужны права админа</div>
+            </div>
+            <button
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="tunMode ? 'bg-emerald-500' : 'bg-white/15'"
+              @click="tunMode = !tunMode"
+            >
+              <span
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                :class="tunMode ? 'left-[22px]' : 'left-0.5'"
+              />
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
               <div class="text-[13px] font-medium text-white/90">Автозапуск с системой</div>
               <div class="mt-0.5 text-[11.5px] text-white/45">запускать KARY при входе в Windows</div>
             </div>
@@ -221,6 +265,85 @@ async function save() {
               </button>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Маршрутизация (Split Tunneling) -->
+      <div class="mt-5">
+        <div class="mb-2 flex items-center justify-between px-1">
+          <span class="text-[11px] font-medium text-white/45">Правила маршрутизации</span>
+          <div class="flex gap-1.5">
+            <button
+              class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[10.5px] text-white/65 transition hover:bg-white/[0.1] hover:text-white"
+              @click="addPresetRule('domain_suffix', '.ru', 'direct')"
+            >
+              + .ru напрямую
+            </button>
+            <button
+              class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[10.5px] text-white/65 transition hover:bg-white/[0.1] hover:text-white"
+              @click="addPresetRule('domain_suffix', 'discord.com', 'proxy')"
+            >
+              + discord.com через VPN
+            </button>
+          </div>
+        </div>
+        <div class="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5">
+          <div class="flex flex-wrap gap-2">
+            <select
+              v-model="ruleKind"
+              class="rounded-xl border border-white/10 bg-black/50 px-2.5 py-1.5 text-[12px] text-white/85 outline-none"
+            >
+              <option value="domain_suffix">Домен / суффикс</option>
+              <option value="ip_cidr">IP / CIDR</option>
+              <option value="process_name">Процесс (.exe)</option>
+            </select>
+            <input
+              v-model="ruleValue"
+              type="text"
+              placeholder="example.com или chrome.exe"
+              class="min-w-[140px] flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] text-white/90 outline-none focus:border-white/30"
+              @keyup.enter="addRule"
+            />
+            <select
+              v-model="ruleTarget"
+              class="rounded-xl border border-white/10 bg-black/50 px-2.5 py-1.5 text-[12px] text-white/85 outline-none"
+            >
+              <option value="direct">Напрямую</option>
+              <option value="proxy">Через VPN</option>
+              <option value="block">Блокировать</option>
+            </select>
+            <button
+              class="rounded-xl bg-white px-3 py-1.5 text-[12px] font-semibold text-[#050506] transition hover:bg-white/90"
+              @click="addRule"
+            >
+              +
+            </button>
+          </div>
+
+          <div v-if="customRules.length" class="mt-3 divide-y divide-white/[0.06] rounded-xl border border-white/[0.06] bg-black/25">
+            <div
+              v-for="(r, idx) in customRules"
+              :key="idx"
+              class="flex items-center justify-between px-3 py-2 text-[12px]"
+            >
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/55">{{ r.kind }}</span>
+                <span class="truncate font-medium text-white/90">{{ r.value }}</span>
+              </div>
+              <div class="flex shrink-0 items-center gap-2.5">
+                <span
+                  class="text-[11px]"
+                  :class="r.target === 'direct' ? 'text-emerald-400' : r.target === 'block' ? 'text-rose-400' : 'text-sky-300'"
+                >
+                  {{ r.target === 'direct' ? 'Напрямую' : r.target === 'block' ? 'Блок' : 'VPN' }}
+                </span>
+                <button class="text-white/40 transition hover:text-rose-400" @click="removeRule(idx)">✕</button>
+              </div>
+            </div>
+          </div>
+          <p v-else class="mt-2.5 text-[11.5px] text-white/40">
+            Правила применяются после нажатия «Сохранить» (при активном VPN потребуется переподключение).
+          </p>
         </div>
       </div>
 

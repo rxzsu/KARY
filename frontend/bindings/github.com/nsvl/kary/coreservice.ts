@@ -33,7 +33,7 @@ export function ApplyUpdate(downloadURL: string): $CancellablePromise<void> {
 }
 
 /**
- * CheckIP fetches the current public IP and location (through the VPN when running).
+ * CheckIP fetches the current public IP and location using 3 providers with fallback.
  */
 export function CheckIP(): $CancellablePromise<$models.IPInfo> {
     return $Call.ByID(2545424303);

@@ -7,6 +7,7 @@ export interface IPInfo {
     "countryCode": string;
     "city": string;
     "isp": string;
+    "source": string;
 }
 
 export interface UpdateInfo {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { motion } from 'motion-v'
 import { useCore } from '../stores/core'
 import { fmtClock } from '../lib/format'
 
@@ -27,28 +28,45 @@ const tone = (l: string) =>
 </script>
 
 <template>
-  <section class="flex h-full flex-col px-8 py-6">
+  <section class="flex h-full flex-col px-8 pt-6 pb-24">
     <div class="flex items-center justify-between">
       <div>
-        <h1 class="text-[15px] font-semibold text-white/90">Логи ядра</h1>
-        <p class="mt-0.5 text-[12px] text-muted">sing-box {{ store.state.coreVersion }} · {{ store.logs.length }} строк</p>
+        <h1 class="text-[17px] font-semibold tracking-tight text-white/95">Логи ядра</h1>
+        <p class="mt-0.5 text-[12px] text-white/45">sing-box {{ store.state.coreVersion }} · {{ store.logs.length }} строк</p>
       </div>
       <div class="flex items-center gap-2">
-        <div class="flex gap-1 rounded-lg bg-white/[0.04] p-1">
+        <div class="relative flex gap-1 rounded-xl bg-black/40 p-1">
           <button
             v-for="l in (['all', 'info', 'warn', 'error'] as const)"
             :key="l"
-            class="rounded-md px-2.5 py-1 text-[11px] transition-colors"
-            :class="level === l ? 'bg-white/10 text-white' : 'text-muted hover:text-white/80'"
+            class="relative z-10 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors"
+            :class="level === l ? 'text-[#050506]' : 'text-white/55 hover:text-white'"
             @click="level = l"
           >
+            <motion.span
+              v-if="level === l"
+              layout-id="logs-level-pill"
+              class="absolute inset-0 -z-10 rounded-lg bg-white shadow-sm"
+              :transition="{ type: 'spring', stiffness: 420, damping: 24, mass: 0.9 }"
+            />
             {{ l === 'all' ? 'все' : l }}
           </button>
         </div>
-        <label class="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted">
-          <input v-model="autoscroll" type="checkbox" class="accent-[#7c5cf5]" />
-          автоскролл
-        </label>
+        <button
+          type="button"
+          class="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[11.5px] font-medium text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+          @click="autoscroll = !autoscroll"
+        >
+          <span
+            class="flex h-4 w-4 items-center justify-center rounded-[5px] border transition-colors"
+            :class="autoscroll ? 'border-white bg-white text-[#050506]' : 'border-white/25 bg-black/40 text-transparent'"
+          >
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
+              <path d="M2.5 6.2 5 8.7 9.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span>автоскролл</span>
+        </button>
       </div>
     </div>
 
