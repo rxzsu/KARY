@@ -330,3 +330,126 @@ func TestLoadResetsNodeDelay(t *testing.T) {
 		}
 	}
 }
+
+func stubSystemProxy(t *testing.T) {
+	t.Helper()
+	old := applySystemProxy
+	applySystemProxy = func(host string, port int, enable bool) error { return nil }
+	t.Cleanup(func() { applySystemProxy = old })
+}
+
+func TestStartDisablesTunWithoutAdmin(t *testing.T) {
+	core := filepath.Join("..", "assets", "bin", "sing-box.exe")
+	if _, err := os.Stat(core); err != nil {
+		t.Skip("core binary not found")
+	}
+	stubSystemProxy(t)
+	oldAdmin := isAdmin
+	isAdmin = func() bool { return false }
+	t.Cleanup(func() { isAdmin = oldAdmin })
+
+	dir := t.TempDir()
+	store := NewStore(dir)
+	mixed := freePort(t, 32100)
+	clashPort := freePort(t, mixed+1)
+	set := defaultSettings()
+	set.MixedPort = mixed
+	set.ClashPort = clashPort
+	set.SystemProxy = false
+	set.TunMode = true
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveProfiles([]Profile{{ID: "p", Name: "p", Nodes: nodes}}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewManager(store, core, nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(); err != nil {
+		for _, l := range m.Logs() {
+			t.Logf("[%s] %s", l.Level, l.Message)
+		}
+		t.Fatalf("start: %v", err)
+	}
+	defer m.Stop()
+
+	saved, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.TunMode {
+		t.Fatal("tunMode was not disabled when running without admin")
+	}
+	conn, err := dialTCP("127.0.0.1", mixed)
+	if err != nil {
+		t.Fatalf("mixed inbound is not listening after TUN fallback: %v", err)
+	}
+	_ = conn.Close()
+}
+
+func TestUpdateSettingsRestartsCoreOnPortChange(t *testing.T) {
+	core := filepath.Join("..", "assets", "bin", "sing-box.exe")
+	if _, err := os.Stat(core); err != nil {
+		t.Skip("core binary not found")
+	}
+	stubSystemProxy(t)
+
+	dir := t.TempDir()
+	store := NewStore(dir)
+	mixed := freePort(t, 32200)
+	clashPort := freePort(t, mixed+1)
+	newMixed := freePort(t, mixed+100)
+	newClash := freePort(t, newMixed+1)
+	set := defaultSettings()
+	set.MixedPort = mixed
+	set.ClashPort = clashPort
+	set.SystemProxy = false
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveProfiles([]Profile{{ID: "p", Name: "p", Nodes: nodes}}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewManager(store, core, nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer m.Stop()
+
+	patch := set
+	patch.MixedPort = newMixed
+	patch.ClashPort = newClash
+	if err := m.UpdateSettings(patch); err != nil {
+		t.Fatalf("port change: %v", err)
+	}
+	if got := m.State().MixedPort; got != newMixed {
+		t.Fatalf("state mixed port = %d, want %d", got, newMixed)
+	}
+	conn, err := dialTCP("127.0.0.1", newMixed)
+	if err != nil {
+		t.Fatalf("core is not listening on the new mixed port %d: %v", newMixed, err)
+	}
+	_ = conn.Close()
+	saved, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.MixedPort != newMixed || saved.ClashPort != newClash {
+		t.Fatalf("saved ports = %d/%d, want %d/%d", saved.MixedPort, saved.ClashPort, newMixed, newClash)
+	}
+}
