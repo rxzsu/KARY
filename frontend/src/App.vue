@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { Events } from '@wailsio/runtime'
 import { CoreService } from '../bindings/github.com/nsvl/kary'
 import type { UpdateInfo } from '../bindings/github.com/nsvl/kary/models'
 import TitleBar from './components/TitleBar.vue'
@@ -11,6 +12,13 @@ import LogsView from './views/LogsView.vue'
 import SettingsView from './views/SettingsView.vue'
 import TrayView from './views/TrayView.vue'
 import { useCore } from './stores/core'
+import { fmtBytes } from './lib/format'
+
+interface UpdateProgressData {
+  loaded: number
+  total: number
+  percent: number
+}
 
 const store = useCore()
 const showSidebar = ref(true)
@@ -19,7 +27,15 @@ const isMobile = Boolean((window as any).KaryAndroid) || /Android|iPhone|iPad/i.
 const updateInfo = ref<UpdateInfo | null>(null)
 const updating = ref(false)
 const updateErr = ref('')
+const updateProgress = ref<UpdateProgressData | null>(null)
 const ctxMenu = ref<{ x: number; y: number } | null>(null)
+let unsubUpdateProgress: (() => void) | undefined
+
+const updatePercent = computed(() => {
+  const p = updateProgress.value?.percent ?? 0
+  return p >= 0 ? Math.min(100, Math.round(p)) : 0
+})
+const updateHasTotal = computed(() => (updateProgress.value?.total ?? 0) > 0)
 
 function onContextMenu(e: MouseEvent) {
   e.preventDefault()
@@ -44,11 +60,13 @@ async function installUpdate() {
   if (!updateInfo.value?.downloadUrl || updating.value) return
   updating.value = true
   updateErr.value = ''
+  updateProgress.value = { loaded: 0, total: 0, percent: -1 }
   try {
     await CoreService.ApplyUpdate(updateInfo.value.downloadUrl)
   } catch (e: any) {
     updateErr.value = String(e?.message ?? e)
     updating.value = false
+    updateProgress.value = null
   }
 }
 
@@ -62,6 +80,13 @@ const views = {
 const current = computed(() => views[store.tab])
 
 onMounted(async () => {
+  try {
+    unsubUpdateProgress = Events.On('core:update-progress', (e) => {
+      if (updating.value) updateProgress.value = e.data as UpdateProgressData
+    })
+  } catch {
+    // No Wails runtime in a plain browser preview.
+  }
   try {
     await store.init()
   } catch {
@@ -82,6 +107,8 @@ onMounted(async () => {
     }
   }
 })
+
+onBeforeUnmount(() => unsubUpdateProgress?.())
 </script>
 
 <template>
@@ -198,8 +225,29 @@ onMounted(async () => {
               :disabled="updating"
               @click="installUpdate"
             >
-              {{ updating ? 'Скачивание…' : 'Обновить сейчас' }}
+              {{ updating ? (updateHasTotal ? `Скачивание… ${updatePercent}%` : 'Скачивание…') : 'Обновить сейчас' }}
             </button>
+          </div>
+
+          <div v-if="updating" class="mt-4">
+            <div class="h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                class="h-full rounded-full bg-white transition-[width] duration-200 ease-out"
+                :style="{
+                  width: updateHasTotal ? `${Math.max(2, updatePercent)}%` : '35%',
+                }"
+              />
+            </div>
+            <div class="mt-1.5 flex items-center justify-between text-[10.5px] text-white/45">
+              <span>
+                {{
+                  updateHasTotal
+                    ? `${fmtBytes(updateProgress?.loaded ?? 0)} / ${fmtBytes(updateProgress?.total ?? 0)}`
+                    : `${fmtBytes(updateProgress?.loaded ?? 0)} загружено`
+                }}
+              </span>
+              <span v-if="updateHasTotal">{{ updatePercent }}%</span>
+            </div>
           </div>
         </div>
       </div>

@@ -170,6 +170,32 @@ func b64(s string) string {
 	return base64.StdEncoding.EncodeToString([]byte(s))
 }
 
+func TestUpdateProgress(t *testing.T) {
+	if got := updateProgress(50, 200); got.Percent != 25 {
+		t.Fatalf("percent = %v, want 25", got.Percent)
+	}
+	if got := updateProgress(300, 200); got.Percent != 100 {
+		t.Fatalf("clamped percent = %v, want 100", got.Percent)
+	}
+	if got := updateProgress(10, -1); got.Percent != -1 {
+		t.Fatalf("unknown total percent = %v, want -1", got.Percent)
+	}
+
+	var events []UpdateProgress
+	w := &updateProgressWriter{
+		dst:   io.Discard,
+		total: 100,
+		last:  time.Now().Add(-time.Second),
+		emit:  func(p UpdateProgress) { events = append(events, p) },
+	}
+	if _, err := w.Write(make([]byte, 40)); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Loaded != 40 || events[0].Percent != 40 {
+		t.Fatalf("events = %+v, want one 40/100 event", events)
+	}
+}
+
 func TestMeasureUpload(t *testing.T) {
 	const size = 1 << 20
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

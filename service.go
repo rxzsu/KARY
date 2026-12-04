@@ -613,6 +613,43 @@ func isNewerVersion(latest, current string) bool {
 	return lBeta && !cBeta
 }
 
+// UpdateProgress reports installer download progress to the UI.
+type UpdateProgress struct {
+	Loaded  int64   `json:"loaded"`
+	Total   int64   `json:"total"`
+	Percent float64 `json:"percent"`
+}
+
+func updateProgress(loaded, total int64) UpdateProgress {
+	percent := -1.0
+	if total > 0 {
+		percent = float64(loaded) / float64(total) * 100
+		if percent > 100 {
+			percent = 100
+		}
+	}
+	return UpdateProgress{Loaded: loaded, Total: total, Percent: percent}
+}
+
+type updateProgressWriter struct {
+	dst    io.Writer
+	total  int64
+	loaded int64
+	last   time.Time
+	emit   func(UpdateProgress)
+}
+
+func (w *updateProgressWriter) Write(p []byte) (int, error) {
+	n, err := w.dst.Write(p)
+	w.loaded += int64(n)
+	now := time.Now()
+	if now.Sub(w.last) >= 100*time.Millisecond || err != nil {
+		w.emit(updateProgress(w.loaded, w.total))
+		w.last = now
+	}
+	return n, err
+}
+
 // ApplyUpdate downloads the installer from downloadURL, launches it, and quits the app.
 func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	if downloadURL == "" {
@@ -628,16 +665,28 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 		return fmt.Errorf("ошибка скачивания: %s", resp.Status)
 	}
 
+	total := resp.ContentLength
+	s.mgr.Emit("core:update-progress", updateProgress(0, total))
+
 	tmpPath := filepath.Join(os.TempDir(), "KARY-Setup-Update.exe")
 	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(f, resp.Body); err != nil {
+	writer := &updateProgressWriter{
+		dst:   f,
+		total: total,
+		last:  time.Now(),
+		emit: func(p UpdateProgress) {
+			s.mgr.Emit("core:update-progress", p)
+		},
+	}
+	if _, err := io.Copy(writer, resp.Body); err != nil {
 		_ = f.Close()
 		return err
 	}
 	_ = f.Close()
+	s.mgr.Emit("core:update-progress", updateProgress(writer.loaded, total))
 
 	if err := exec.Command(tmpPath).Start(); err != nil {
 		return err
