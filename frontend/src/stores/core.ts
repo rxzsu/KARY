@@ -41,6 +41,11 @@ export const useCore = defineStore('core', () => {
     pingDisplay: 'ms',
     betaChannel: false,
     tunMode: false,
+    killSwitch: false,
+    dnsMode: 'system',
+    dnsServer: '',
+    fakeIP: false,
+    splitDNS: false,
     customRules: [],
   })
   const profiles = ref<Profile[]>([])

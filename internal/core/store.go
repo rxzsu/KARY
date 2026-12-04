@@ -70,6 +70,9 @@ func (s *Store) LoadSettings() (Settings, error) {
 	if set.ClashSecret == "" {
 		set.ClashSecret = "kary-local"
 	}
+	if set.DnsMode == "" {
+		set.DnsMode = "system"
+	}
 	return set, err
 }
 

@@ -358,6 +358,9 @@ func SingBoxRules(rules []RouteRule) ([]map[string]any, []map[string]any, string
 	seen := make(map[string]bool)
 	final := ""
 	for _, r := range rules {
+		if r.Disabled {
+			continue
+		}
 		if r.Kind == "final" {
 			final = r.Target
 			continue

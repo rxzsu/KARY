@@ -88,10 +88,14 @@ func TestBuildConfigWithGeoRulesIsValid(t *testing.T) {
 		{Kind: "geosite", Value: "cn", Target: "direct"},
 		{Kind: "geoip", Value: "CN", Target: "direct"},
 		{Kind: "domain_suffix", Value: "example.com", Target: "proxy"},
+		{Kind: "domain_suffix", Value: "disabled.example", Target: "direct", Disabled: true},
 	}
 	cfg, err := BuildConfig(nodes, rules, nodes[0].Tag, 2080, 9090, "secret")
 	if err != nil {
 		t.Fatalf("build: %v", err)
+	}
+	if strings.Contains(string(cfg), "disabled.example") {
+		t.Fatalf("disabled rule leaked into config: %s", cfg)
 	}
 
 	var parsed struct {
@@ -147,5 +151,61 @@ func TestBuildConfigWithGeoRulesIsValid(t *testing.T) {
 	out, err := exec.Command(core, "check", "-c", path).CombinedOutput()
 	if err != nil {
 		t.Fatalf("sing-box check failed with geo rules: %v\n%s\n%s", err, out, strings.TrimSpace(string(cfg)))
+	}
+}
+
+func TestBuildConfigWithDNSIsValid(t *testing.T) {
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	core := filepath.Join("..", "assets", "bin", "sing-box.exe")
+	_, hasCore := os.Stat(core)
+
+	for _, tc := range []struct {
+		name string
+		set  Settings
+	}{
+		{"doh", Settings{DnsMode: "doh"}},
+		{"dot", Settings{DnsMode: "dot"}},
+		{"fakeip-split", Settings{DnsMode: "doh", FakeIP: true, SplitDNS: true}},
+		{"custom-udp", Settings{DnsMode: "custom", DnsServer: "1.1.1.1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set := tc.set
+			set.ActiveNode = nodes[0].Tag
+			set.MixedPort = 2080
+			set.ClashPort = 9090
+			set.ClashSecret = "secret"
+			cfg, err := BuildConfigWithSettings(nodes, nil, set, false)
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			var parsed struct {
+				DNS   map[string]any `json:"dns"`
+				Route struct {
+					Resolver string `json:"default_domain_resolver"`
+					RuleSet  []any  `json:"rule_set"`
+				} `json:"route"`
+			}
+			if err := json.Unmarshal(cfg, &parsed); err != nil {
+				t.Fatal(err)
+			}
+			if parsed.DNS == nil || parsed.Route.Resolver == "" {
+				t.Fatalf("dns block missing: %s", cfg)
+			}
+			if hasCore != nil {
+				return
+			}
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.json")
+			if err := os.WriteFile(path, cfg, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out, err := exec.Command(core, "check", "-c", path).CombinedOutput()
+			if err != nil {
+				t.Fatalf("sing-box check failed: %v\n%s\n%s", err, out, strings.TrimSpace(string(cfg)))
+			}
+		})
 	}
 }

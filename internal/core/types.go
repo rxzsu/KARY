@@ -21,9 +21,10 @@ type Node struct {
 
 // RouteRule is a routing rule converted from Clash syntax or entered manually.
 type RouteRule struct {
-	Kind   string `json:"kind"`   // domain, domain_suffix, ip_cidr, geoip, process_name, final…
-	Value  string `json:"value"`
-	Target string `json:"target"` // outbound tag, "direct", "block" or "proxy"
+	Kind     string `json:"kind"` // domain, domain_suffix, ip_cidr, geoip, process_name, final…
+	Value    string `json:"value"`
+	Target   string `json:"target"` // outbound tag, "direct", "block" or "proxy"
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 // Profile is an imported subscription.
@@ -50,17 +51,22 @@ type Profile struct {
 
 // Settings are persisted user preferences.
 type Settings struct {
-	ActiveProfile string `json:"activeProfile"`
-	ActiveNode    string `json:"activeNode"`
-	MixedPort     int    `json:"mixedPort"`
-	ClashPort     int    `json:"clashPort"`
-	ClashSecret   string `json:"clashSecret"`
-	SystemProxy   bool   `json:"systemProxy"`
-	LaunchAtLogin bool   `json:"launchAtLogin"`
-	PingMethod    string `json:"pingMethod"`  // proxy_get, proxy_head, tcp, icmp
+	ActiveProfile string      `json:"activeProfile"`
+	ActiveNode    string      `json:"activeNode"`
+	MixedPort     int         `json:"mixedPort"`
+	ClashPort     int         `json:"clashPort"`
+	ClashSecret   string      `json:"clashSecret"`
+	SystemProxy   bool        `json:"systemProxy"`
+	LaunchAtLogin bool        `json:"launchAtLogin"`
+	PingMethod    string      `json:"pingMethod"`  // proxy_get, proxy_head, tcp, icmp
 	PingDisplay   string      `json:"pingDisplay"` // dot, ms, both
 	BetaChannel   bool        `json:"betaChannel"` // receive pre-release updates
 	TunMode       bool        `json:"tunMode"`     // enable TUN (wintun) system-wide VPN
+	KillSwitch    bool        `json:"killSwitch"`  // block traffic if the core dies unexpectedly
+	DnsMode       string      `json:"dnsMode"`     // system, doh, dot, custom
+	DnsServer     string      `json:"dnsServer"`   // upstream for doh/dot/custom
+	FakeIP        bool        `json:"fakeIP"`      // use sing-box fakeip DNS server
+	SplitDNS      bool        `json:"splitDNS"`    // resolve geosite-cn domains locally
 	CustomRules   []RouteRule `json:"customRules,omitempty"`
 }
 
@@ -96,5 +102,6 @@ func defaultSettings() Settings {
 		ClashPort:   9090,
 		ClashSecret: "kary-local",
 		SystemProxy: true,
+		DnsMode:     "system",
 	}
 }

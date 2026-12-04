@@ -3,6 +3,7 @@ package core
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -32,6 +33,7 @@ type Manager struct {
 
 	clash    *Clash
 	cmd      *exec.Cmd
+	waitDone chan struct{}
 	cancel   context.CancelFunc
 	stopping bool
 	logs     []LogEntry
@@ -229,6 +231,10 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	oldProxy := m.settings.SystemProxy
 	oldMixedPort := m.settings.MixedPort
 	oldClashPort := m.settings.ClashPort
+	oldDnsMode := m.settings.DnsMode
+	oldDnsServer := m.settings.DnsServer
+	oldFakeIP := m.settings.FakeIP
+	oldSplitDNS := m.settings.SplitDNS
 	if patch.MixedPort > 0 && patch.MixedPort != m.settings.MixedPort {
 		m.settings.MixedPort = patch.MixedPort
 		m.state.MixedPort = patch.MixedPort
@@ -240,6 +246,11 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	m.settings.LaunchAtLogin = patch.LaunchAtLogin
 	m.settings.BetaChannel = patch.BetaChannel
 	m.settings.TunMode = patch.TunMode
+	m.settings.KillSwitch = patch.KillSwitch
+	m.settings.DnsMode = patch.DnsMode
+	m.settings.DnsServer = patch.DnsServer
+	m.settings.FakeIP = patch.FakeIP
+	m.settings.SplitDNS = patch.SplitDNS
 	m.settings.CustomRules = patch.CustomRules
 	if patch.PingMethod != "" {
 		m.settings.PingMethod = patch.PingMethod
@@ -250,6 +261,7 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	set := m.settings
 	running := m.state.Running
 	portsChanged := running && (oldMixedPort != set.MixedPort || oldClashPort != set.ClashPort)
+	configChanged := running && (oldDnsMode != set.DnsMode || oldDnsServer != set.DnsServer || oldFakeIP != set.FakeIP || oldSplitDNS != set.SplitDNS)
 	m.mu.Unlock()
 
 	// Apply first: never persist a setting we could not actually apply.
@@ -285,8 +297,8 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 
 	// The running core was configured with the old ports. Restart it so the new
 	// mixed/Clash listeners actually exist before we point the system proxy at them.
-	if portsChanged {
-		m.AddLog("warn", "порты изменились — перезапускаю ядро")
+	if portsChanged || configChanged {
+		m.AddLog("warn", "настройки изменились — перезапускаю ядро")
 		if err := m.Stop(); err != nil {
 			return fmt.Errorf("перезапуск ядра (остановка): %w", err)
 		}
@@ -354,17 +366,11 @@ func (m *Manager) Start() error {
 
 	allRules := append([]RouteRule(nil), m.settings.CustomRules...)
 	allRules = append(allRules, p.Rules...)
-	cfg, err := BuildConfigWithTun(p.Nodes, allRules, m.settings.ActiveNode, m.settings.MixedPort, m.settings.ClashPort, m.settings.ClashSecret, tunMode)
+	cfg, err := BuildConfigWithSettings(p.Nodes, allRules, m.settings, tunMode)
 	if err != nil {
 		m.mu.Unlock()
 		return err
 	}
-	cfgPath, err := m.store.WriteConfig(cfg)
-	if err != nil {
-		m.mu.Unlock()
-		return err
-	}
-
 	m.state.Starting = true
 	m.state.LastError = ""
 	m.stopping = false
@@ -375,6 +381,12 @@ func (m *Manager) Start() error {
 	activeNode := m.settings.ActiveNode
 	m.mu.Unlock()
 	m.emitState()
+
+	cfgPath, err := m.cacheRuleSetsAndWrite(cfg)
+	if err != nil {
+		m.fail(err)
+		return err
+	}
 
 	startTime := time.Now().UnixMilli()
 	cmd := exec.Command(m.corePath, "run", "-c", cfgPath, "--disable-color")
@@ -394,16 +406,27 @@ func (m *Manager) Start() error {
 		return err
 	}
 
+	done := make(chan struct{})
 	m.mu.Lock()
 	m.cmd = cmd
+	m.waitDone = done
+	m.stopping = false
 	m.clash = NewClash(clashPort, secret)
 	m.mu.Unlock()
 
 	go m.pump(stdout)
 	go m.pump(stderr)
+	go m.watch(cmd, done)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	readyErr := m.clash.WaitReady(ctx, 8*time.Second)
+	readyCh := make(chan error, 1)
+	go func() { readyCh <- m.clash.WaitReady(ctx, 8*time.Second) }()
+	var readyErr error
+	select {
+	case readyErr = <-readyCh:
+	case <-done:
+		readyErr = errors.New("ядро завершилось при запуске")
+	}
 	cancel()
 	if readyErr != nil {
 		_ = m.Stop()
@@ -440,7 +463,6 @@ func (m *Manager) Start() error {
 		}
 	}
 
-	go m.watch(cmd)
 	go m.trafficLoop()
 	return nil
 }
@@ -456,24 +478,23 @@ func (m *Manager) Stop() error {
 		return nil
 	}
 	cmd := m.cmd
+	done := m.waitDone
 	m.stopping = true
 	m.mu.Unlock()
 
 	_ = cmd.Process.Kill()
-	done := make(chan struct{})
-	go func() {
-		_, _ = cmd.Process.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+		}
 	}
 
 	_ = applySystemProxy("", 0, false)
 
 	m.mu.Lock()
 	m.cmd = nil
+	m.waitDone = nil
 	m.clash = nil
 	m.state.Running = false
 	m.state.Starting = false
@@ -650,31 +671,64 @@ func icmpPing(host string) int {
 	return ms
 }
 
-func (m *Manager) watch(cmd *exec.Cmd) {
+func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 	err := cmd.Wait()
 	m.mu.Lock()
 	stopping := m.stopping
-	wasRunning := m.state.Running
+	wasActive := m.state.Running || m.state.Starting
+	kill := m.settings.KillSwitch && !stopping && wasActive
 	m.cmd = nil
+	m.waitDone = nil
 	m.clash = nil
 	m.state.Running = false
 	m.state.Starting = false
 	m.state.StartedAt = 0
-	if !stopping && wasRunning {
+	if !stopping && wasActive {
 		m.state.LastError = "ядро завершилось неожиданно"
+	}
+	if kill {
+		m.state.SystemProxy = true
+		m.state.LastError = "kill switch: ядро упало"
+	} else {
+		m.state.SystemProxy = false
+	}
+	if m.cancel != nil {
+		m.cancel()
+		m.cancel = nil
 	}
 	m.mu.Unlock()
 
+	if !stopping && wasActive {
+		body := "Прокси перестал работать. Переподключитесь."
+		if kill {
+			body = "Трафик заблокирован. Переподключитесь."
+		}
+		m.Emit("core:notice", map[string]any{"title": "Ядро отключилось", "body": body})
+	}
+
 	if !stopping {
-		_ = applySystemProxy("", 0, false)
-		m.mu.Lock()
-		m.state.SystemProxy = false
-		m.mu.Unlock()
-		if err != nil && !stopping {
+		if kill {
+			// Point the system proxy at a dead port so traffic fails closed
+			// instead of silently leaking when the core disappears.
+			if proxyErr := applySystemProxy("127.0.0.1", 9, true); proxyErr != nil {
+				m.addLog(LogEntry{Level: "error", Message: "kill switch не установлен: " + proxyErr.Error(), Time: time.Now().UnixMilli()})
+			} else {
+				m.addLog(LogEntry{Level: "error", Message: "kill switch: ядро упало, трафик заблокирован", Time: time.Now().UnixMilli()})
+			}
+			if m.emit != nil {
+				m.emit("core:kill-switch", map[string]any{"active": true})
+			}
+		} else {
+			_ = applySystemProxy("", 0, false)
+		}
+		if err != nil {
 			m.addLog(LogEntry{Level: "error", Message: "ядро вышло: " + err.Error(), Time: time.Now().UnixMilli()})
 		}
+	} else {
+		_ = applySystemProxy("", 0, false)
 	}
 	m.emitState()
+	close(done)
 }
 
 func (m *Manager) trafficLoop() {
@@ -734,6 +788,44 @@ func (m *Manager) addLog(e LogEntry) {
 	if m.emit != nil {
 		m.emit("core:log", e)
 	}
+}
+
+// cacheRuleSetsAndWrite replaces remote rule-set URLs with local cached copies
+// when possible, then writes the final config to disk.
+func (m *Manager) cacheRuleSetsAndWrite(cfg []byte) (string, error) {
+	var root map[string]any
+	if err := json.Unmarshal(cfg, &root); err != nil {
+		return "", err
+	}
+	if route, ok := root["route"].(map[string]any); ok {
+		if sets, ok := route["rule_set"].([]any); ok {
+			client := newRuleSetClient()
+			for _, item := range sets {
+				set, ok := item.(map[string]any)
+				if !ok || set["type"] != "remote" {
+					continue
+				}
+				rawURL, _ := set["url"].(string)
+				if rawURL == "" {
+					continue
+				}
+				path, err := ensureRuleSet(client, m.store.Dir(), rawURL)
+				if err != nil {
+					m.AddLog("warn", fmt.Sprintf("rule-set %s: %v — используется удалённый источник", rawURL, err))
+					continue
+				}
+				set["type"] = "local"
+				set["path"] = path
+				delete(set, "url")
+				delete(set, "download_detour")
+			}
+		}
+	}
+	final, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return m.store.WriteConfig(final)
 }
 
 // startupError returns the most recent error line emitted by the core while it

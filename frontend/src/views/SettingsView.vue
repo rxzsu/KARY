@@ -58,6 +58,11 @@ const pingMethod = ref((store.settings as any).pingMethod || 'proxy_get')
 const pingDisplay = ref((store.settings as any).pingDisplay || 'ms')
 const betaChannel = ref(Boolean((store.settings as any).betaChannel))
 const tunMode = ref(Boolean((store.settings as any).tunMode))
+const killSwitch = ref(Boolean((store.settings as any).killSwitch))
+const dnsMode = ref((store.settings as any).dnsMode || 'system')
+const dnsServer = ref((store.settings as any).dnsServer || '')
+const fakeIP = ref(Boolean((store.settings as any).fakeIP))
+const splitDNS = ref(Boolean((store.settings as any).splitDNS))
 const needAdminPrompt = ref(false)
 
 async function toggleTun() {
@@ -91,6 +96,11 @@ async function restartAsAdmin() {
       pingDisplay: pingDisplay.value,
       betaChannel: betaChannel.value,
       tunMode: true,
+      killSwitch: killSwitch.value,
+      dnsMode: dnsMode.value,
+      dnsServer: dnsServer.value,
+      fakeIP: fakeIP.value,
+      splitDNS: splitDNS.value,
       customRules: customRules.value,
     } as any)
     await CoreService.RestartAsAdmin()
@@ -99,12 +109,36 @@ async function restartAsAdmin() {
     saved.value = String(e?.message ?? e)
   }
 }
-const customRules = ref<Array<{ kind: string; value: string; target: string }>>(
+type CustomRule = { kind: string; value: string; target: string; disabled?: boolean }
+const customRules = ref<CustomRule[]>(
   Array.isArray((store.settings as any).customRules) ? [...(store.settings as any).customRules] : [],
 )
+const processNames = ref<string[]>([])
+const dragIndex = ref<number | null>(null)
+
+function moveRule(from: number, to: number) {
+  if (to < 0 || to >= customRules.value.length || from === to) return
+  const next = [...customRules.value]
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item)
+  customRules.value = next
+}
+
+function onRuleDrop(to: number) {
+  if (dragIndex.value === null) return
+  moveRule(dragIndex.value, to)
+  dragIndex.value = null
+}
 const ruleKind = ref('domain_suffix')
 const ruleValue = ref('')
 const ruleTarget = ref('direct')
+
+const dnsModeOptions = [
+  { value: 'system', label: 'Системный' },
+  { value: 'doh', label: 'DoH (HTTPS)' },
+  { value: 'dot', label: 'DoT (TLS)' },
+  { value: 'custom', label: 'Свой сервер' },
+]
 
 const ruleKindOptions = [
   { value: 'domain_suffix', label: 'Домен / суффикс' },
@@ -164,7 +198,12 @@ const updatePercent = computed(() =>
   downloadPercent.value >= 0 ? Math.min(100, Math.round(downloadPercent.value)) : 0,
 )
 
-onMounted(() => {
+onMounted(async () => {
+  try {
+    processNames.value = await CoreService.ListProcesses()
+  } catch {
+    processNames.value = []
+  }
   try {
     unsubUpdateProgress = Events.On('core:update-progress', (e) => {
       if (!downloadingUpdate.value) return
@@ -229,6 +268,11 @@ watch(
     pingDisplay.value = (s as any).pingDisplay || 'ms'
     betaChannel.value = Boolean((s as any).betaChannel)
     tunMode.value = Boolean((s as any).tunMode)
+    killSwitch.value = Boolean((s as any).killSwitch)
+    dnsMode.value = (s as any).dnsMode || 'system'
+    dnsServer.value = (s as any).dnsServer || ''
+    fakeIP.value = Boolean((s as any).fakeIP)
+    splitDNS.value = Boolean((s as any).splitDNS)
     customRules.value = Array.isArray((s as any).customRules) ? [...(s as any).customRules] : []
   },
   { deep: true },
@@ -246,6 +290,11 @@ async function save() {
       pingDisplay: pingDisplay.value,
       betaChannel: betaChannel.value,
       tunMode: tunMode.value,
+      killSwitch: killSwitch.value,
+      dnsMode: dnsMode.value,
+      dnsServer: dnsServer.value,
+      fakeIP: fakeIP.value,
+      splitDNS: splitDNS.value,
       customRules: customRules.value,
     } as any)
     saved.value = 'Сохранено'
@@ -402,6 +451,68 @@ async function save() {
 
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
+              <div class="text-[13px] font-medium text-white/90">Kill switch</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">при падении ядра блокировать трафик</div>
+            </div>
+            <button
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="killSwitch ? 'bg-rose-500' : 'bg-white/15'"
+              @click="killSwitch = !killSwitch"
+            >
+              <span
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                :class="killSwitch ? 'left-[22px]' : 'left-0.5'"
+              />
+            </button>
+          </div>
+
+          <div class="px-4 py-3.5">
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-[13px] font-medium text-white/90">DNS</span>
+              <span class="text-[10.5px] text-white/40">применяется после сохранения</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <StyledSelect v-model="dnsMode" :options="dnsModeOptions" class="min-w-[150px]" />
+              <input
+                v-model="dnsServer"
+                :disabled="dnsMode === 'system'"
+                type="text"
+                placeholder="cloudflare-dns.com или 1.1.1.1"
+                class="min-w-[160px] flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] text-white/90 outline-none transition focus:border-white/30 disabled:opacity-40"
+              />
+            </div>
+            <div class="mt-3 space-y-2">
+              <div class="flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-[12px] text-white/80">Fake IP</div>
+                  <div class="text-[11px] text-white/40">меньше утечек DNS, быстрее первый запрос</div>
+                </div>
+                <button
+                  class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300"
+                  :class="fakeIP ? 'bg-emerald-500' : 'bg-white/15'"
+                  @click="fakeIP = !fakeIP"
+                >
+                  <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all duration-300" :class="fakeIP ? 'left-[22px]' : 'left-0.5'" />
+                </button>
+              </div>
+              <div class="flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-[12px] text-white/80">Split DNS для .cn</div>
+                  <div class="text-[11px] text-white/40">китайские домены резолвить локально</div>
+                </div>
+                <button
+                  class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300"
+                  :class="splitDNS ? 'bg-emerald-500' : 'bg-white/15'"
+                  @click="splitDNS = !splitDNS"
+                >
+                  <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all duration-300" :class="splitDNS ? 'left-[22px]' : 'left-0.5'" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
               <div class="text-[13px] font-medium text-white/90">Автозапуск с системой</div>
               <div class="mt-0.5 text-[11.5px] text-white/45">запускать KARY при входе в Windows</div>
             </div>
@@ -507,10 +618,14 @@ async function save() {
             <input
               v-model="ruleValue"
               type="text"
+              :list="ruleKind === 'process_name' ? 'kary-processes' : undefined"
               placeholder="example.com, 1.2.3.0/24, CN или youtube"
               class="min-w-[140px] flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] text-white/90 outline-none transition focus:border-white/30 focus:bg-white/[0.05]"
               @keyup.enter="addRule"
             />
+            <datalist id="kary-processes">
+              <option v-for="name in processNames" :key="name" :value="name" />
+            </datalist>
             <StyledSelect v-model="ruleTarget" :options="ruleTargetOptions" class="min-w-[132px]" />
             <button
               class="flex h-[31px] w-[31px] items-center justify-center rounded-xl bg-white text-[17px] font-medium leading-none text-[#050506] transition hover:bg-white/90 active:scale-95"
@@ -529,18 +644,35 @@ async function save() {
             <div
               v-for="(r, idx) in customRules"
               :key="idx"
-              class="flex items-center justify-between px-3 py-2 text-[12px]"
+              draggable="true"
+              class="flex items-center justify-between px-3 py-2 text-[12px] transition-colors"
+              :class="[r.disabled ? 'opacity-40' : '', dragIndex === idx ? 'bg-white/[0.08]' : '']"
+              @dragstart="dragIndex = idx"
+              @dragover.prevent
+              @drop="onRuleDrop(idx)"
+              @dragend="dragIndex = null"
             >
               <div class="flex min-w-0 items-center gap-2">
+                <span class="cursor-grab text-[13px] leading-none text-white/25 hover:text-white/60" title="Перетащить">⠿</span>
+                <button
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] transition hover:bg-white/[0.08]"
+                  :class="r.disabled ? 'text-white/25' : 'text-emerald-300'"
+                  :title="r.disabled ? 'Включить правило' : 'Выключить правило'"
+                  @click="r.disabled = !r.disabled"
+                >
+                  ●
+                </button>
                 <span class="shrink-0 rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/55">
                   {{ kindLabel(r.kind) }}
                 </span>
-                <span class="truncate font-medium text-white/90">{{ r.value }}</span>
+                <span class="truncate font-medium text-white/90" :class="r.disabled ? 'line-through' : ''">{{ r.value }}</span>
               </div>
-              <div class="flex shrink-0 items-center gap-2">
+              <div class="flex shrink-0 items-center gap-1.5">
                 <span class="rounded-full px-2 py-0.5 text-[10px] font-medium" :class="targetTone(r.target)">
                   {{ targetLabel(r.target) }}
                 </span>
+                <button class="flex h-5 w-5 items-center justify-center rounded text-[11px] text-white/30 transition hover:bg-white/[0.08] hover:text-white" title="Выше" @click="moveRule(idx, idx - 1)">↑</button>
+                <button class="flex h-5 w-5 items-center justify-center rounded text-[11px] text-white/30 transition hover:bg-white/[0.08] hover:text-white" title="Ниже" @click="moveRule(idx, idx + 1)">↓</button>
                 <button
                   class="flex h-5 w-5 items-center justify-center rounded-full text-[11px] text-white/35 transition hover:bg-white/[0.08] hover:text-rose-400"
                   title="Удалить правило"

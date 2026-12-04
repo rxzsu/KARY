@@ -206,6 +206,7 @@ export class RouteRule {
      * outbound tag, "direct", "block" or "proxy"
      */
     "target": string;
+    "disabled"?: boolean;
 
     /** Creates a new RouteRule instance. */
     constructor($$source: Partial<RouteRule> = {}) {
@@ -262,6 +263,31 @@ export class Settings {
      * enable TUN (wintun) system-wide VPN
      */
     "tunMode": boolean;
+
+    /**
+     * block traffic if the core dies unexpectedly
+     */
+    "killSwitch": boolean;
+
+    /**
+     * system, doh, dot, custom
+     */
+    "dnsMode": string;
+
+    /**
+     * upstream for doh/dot/custom
+     */
+    "dnsServer": string;
+
+    /**
+     * use sing-box fakeip DNS server
+     */
+    "fakeIP": boolean;
+
+    /**
+     * resolve geosite-cn domains locally
+     */
+    "splitDNS": boolean;
     "customRules"?: RouteRule[];
 
     /** Creates a new Settings instance. */
@@ -299,6 +325,21 @@ export class Settings {
         if (!("tunMode" in $$source)) {
             this["tunMode"] = false;
         }
+        if (!("killSwitch" in $$source)) {
+            this["killSwitch"] = false;
+        }
+        if (!("dnsMode" in $$source)) {
+            this["dnsMode"] = "";
+        }
+        if (!("dnsServer" in $$source)) {
+            this["dnsServer"] = "";
+        }
+        if (!("fakeIP" in $$source)) {
+            this["fakeIP"] = false;
+        }
+        if (!("splitDNS" in $$source)) {
+            this["splitDNS"] = false;
+        }
 
         Object.assign(this, $$source);
     }
@@ -307,10 +348,10 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField11_0 = $$createType4;
+        const $$createField16_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("customRules" in $$parsedSource) {
-            $$parsedSource["customRules"] = $$createField11_0($$parsedSource["customRules"]);
+            $$parsedSource["customRules"] = $$createField16_0($$parsedSource["customRules"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }

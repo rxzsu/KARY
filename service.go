@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,6 +17,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +36,12 @@ type CoreService struct {
 
 	autoMu     sync.Mutex
 	autoCancel context.CancelFunc
+
+	updateMu     sync.RWMutex
+	latestUpdate UpdateInfo
+
+	noticeMu sync.Mutex
+	notices  map[string]time.Time
 }
 
 func (s *CoreService) ShowMainWindow() {
@@ -69,7 +79,7 @@ func (s *CoreService) RestartAsAdmin() error {
 }
 
 func NewCoreService(mgr *core.Manager) *CoreService {
-	return &CoreService{mgr: mgr}
+	return &CoreService{mgr: mgr, notices: make(map[string]time.Time)}
 }
 
 // startAutoUpdate refreshes subscriptions once a minute when their
@@ -110,6 +120,7 @@ func (s *CoreService) stopAutoUpdate() {
 }
 
 func (s *CoreService) autoUpdatePass(now time.Time) {
+	s.checkProfileNotices(now)
 	updated := false
 	for _, p := range s.mgr.Profiles() {
 		if p.SubURL == "" || p.UpdateInterval <= 0 {
@@ -128,6 +139,43 @@ func (s *CoreService) autoUpdatePass(now time.Time) {
 	if updated {
 		s.mgr.Emit("core:profiles", nil)
 	}
+}
+
+// notifyOnce shows a notice at most once per 24 hours per key.
+func (s *CoreService) notifyOnce(key, title, body string) {
+	s.noticeMu.Lock()
+	if s.notices == nil {
+		s.notices = make(map[string]time.Time)
+	}
+	if last, ok := s.notices[key]; ok && time.Since(last) < 24*time.Hour {
+		s.noticeMu.Unlock()
+		return
+	}
+	s.notices[key] = time.Now()
+	s.noticeMu.Unlock()
+	s.mgr.Emit("core:notice", Notice{Title: title, Body: body})
+}
+
+func (s *CoreService) checkProfileNotices(now time.Time) {
+	for _, p := range s.mgr.Profiles() {
+		if p.Expire > 0 {
+			days := int((p.Expire - now.Unix()) / 86400)
+			if days <= 3 {
+				s.notifyOnce("expire:"+p.ID, "Подписка истекает", fmt.Sprintf("«%s»: осталось %d дн.", p.Name, max(days, 0)))
+			}
+		}
+		if p.Total > 0 && p.Used >= p.Total*9/10 {
+			percent := int(float64(p.Used) / float64(p.Total) * 100)
+			s.notifyOnce("traffic:"+p.ID, "Лимит трафика", fmt.Sprintf("«%s»: использовано %d%%", p.Name, percent))
+		}
+	}
+}
+
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func (s *CoreService) GetState() core.State { return s.mgr.State() }
@@ -391,6 +439,39 @@ func (s *CoreService) proxyHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: tr}
 }
 
+// ListProcesses returns running executable names for the process-rule picker.
+func (s *CoreService) ListProcesses() []string {
+	if runtime.GOOS != "windows" {
+		return []string{}
+	}
+	out, err := exec.Command("tasklist", "/FO", "CSV", "/NH").Output()
+	if err != nil {
+		return []string{}
+	}
+	rows, err := csv.NewReader(bytes.NewReader(out)).ReadAll()
+	if err != nil {
+		return []string{}
+	}
+	seen := make(map[string]bool)
+	names := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if len(row) == 0 {
+			continue
+		}
+		name := strings.TrimSpace(row[0])
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	if len(names) > 300 {
+		names = names[:300]
+	}
+	return names
+}
+
 // CheckIP fetches the current public IP and location using 3 providers with fallback.
 func (s *CoreService) CheckIP() (IPInfo, error) {
 	client := s.proxyHTTPClient(6 * time.Second)
@@ -500,7 +581,14 @@ type UpdateInfo struct {
 	Version     string `json:"version"`
 	Notes       string `json:"notes"`
 	DownloadURL string `json:"downloadUrl"`
+	SHA256      string `json:"sha256"`
 	Prerelease  bool   `json:"prerelease"`
+}
+
+// Notice is a non-blocking notification shown in the UI.
+type Notice struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
 }
 
 // CheckUpdate checks GitHub Releases for a newer version of KARY.
@@ -536,6 +624,7 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 		Assets     []struct {
 			Name               string `json:"name"`
 			BrowserDownloadURL string `json:"browser_download_url"`
+			Digest             string `json:"digest"`
 		} `json:"assets"`
 	}
 
@@ -560,24 +649,31 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 		return UpdateInfo{Available: false, Version: AppVersion}, nil
 	}
 
-	var dlURL string
+	var dlURL, digest string
 	for _, a := range rel.Assets {
 		if strings.EqualFold(a.Name, "KARY-Setup.exe") {
 			dlURL = a.BrowserDownloadURL
+			digest = a.Digest
 			break
 		}
 	}
 	if dlURL == "" && len(rel.Assets) > 0 {
 		dlURL = rel.Assets[0].BrowserDownloadURL
+		digest = rel.Assets[0].Digest
 	}
 
-	return UpdateInfo{
+	info := UpdateInfo{
 		Available:   dlURL != "",
 		Version:     latest,
 		Notes:       strings.TrimSpace(rel.Body),
 		DownloadURL: dlURL,
+		SHA256:      strings.TrimPrefix(strings.TrimSpace(digest), "sha256:"),
 		Prerelease:  rel.Prerelease,
-	}, nil
+	}
+	s.updateMu.Lock()
+	s.latestUpdate = info
+	s.updateMu.Unlock()
+	return info, nil
 }
 
 // isNewerVersion compares versions like "2026.12.03" and "2026.12.03-beta.8".
@@ -650,6 +746,24 @@ func (w *updateProgressWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+func (s *CoreService) expectedSHA256(downloadURL string) string {
+	s.updateMu.RLock()
+	defer s.updateMu.RUnlock()
+	if s.latestUpdate.DownloadURL != downloadURL {
+		return ""
+	}
+	digest := strings.ToLower(strings.TrimSpace(s.latestUpdate.SHA256))
+	if len(digest) != 64 {
+		return ""
+	}
+	for _, r := range digest {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return ""
+		}
+	}
+	return digest
+}
+
 // ApplyUpdate downloads the installer from downloadURL, launches it, and quits the app.
 func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	if downloadURL == "" {
@@ -673,8 +787,9 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	if err != nil {
 		return err
 	}
+	hasher := sha256.New()
 	writer := &updateProgressWriter{
-		dst:   f,
+		dst:   io.MultiWriter(f, hasher),
 		total: total,
 		last:  time.Now(),
 		emit: func(p UpdateProgress) {
@@ -687,6 +802,14 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	}
 	_ = f.Close()
 	s.mgr.Emit("core:update-progress", updateProgress(writer.loaded, total))
+
+	if expected := s.expectedSHA256(downloadURL); expected != "" {
+		got := hex.EncodeToString(hasher.Sum(nil))
+		if !strings.EqualFold(got, expected) {
+			_ = os.Remove(tmpPath)
+			return fmt.Errorf("SHA256 обновления не совпал: получен %s, ожидался %s", got, expected)
+		}
+	}
 
 	if err := exec.Command(tmpPath).Start(); err != nil {
 		return err
