@@ -113,9 +113,18 @@ export function IsAdmin(): $CancellablePromise<boolean> {
     return $Call.ByID(3684797425);
 }
 
+/**
+ * ListProcesses returns running executable names for the process-rule picker.
+ */
+export function ListProcesses(): $CancellablePromise<string[]> {
+    return $Call.ByID(1557044831).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
 export function PingNodes(): $CancellablePromise<core$0.Node[]> {
     return $Call.ByID(4207349091).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -159,7 +168,7 @@ export function ShowMainWindow(): $CancellablePromise<void> {
  */
 export function SpeedTest(): $CancellablePromise<$models.SpeedResult> {
     return $Call.ByID(520261145).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -205,6 +214,7 @@ const $$createType6 = $Create.Array($$createType5);
 const $$createType7 = $Create.Array($$createType3);
 const $$createType8 = core$0.Settings.createFrom;
 const $$createType9 = core$0.State.createFrom;
-const $$createType10 = core$0.Node.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = $models.SpeedResult.createFrom;
+const $$createType10 = $Create.Array($Create.Any);
+const $$createType11 = core$0.Node.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = $models.SpeedResult.createFrom;

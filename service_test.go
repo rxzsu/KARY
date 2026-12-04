@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -168,6 +169,46 @@ func TestImportSubscriptionRejectsBadScheme(t *testing.T) {
 
 func b64(s string) string {
 	return base64.StdEncoding.EncodeToString([]byte(s))
+}
+
+func TestNotifyOnce(t *testing.T) {
+	store := core.NewStore(t.TempDir())
+	var notices []Notice
+	mgr := core.NewManager(store, "", func(name string, data any) {
+		if name == "core:notice" {
+			if n, ok := data.(Notice); ok {
+				notices = append(notices, n)
+			}
+		}
+	})
+	if err := mgr.Load(); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewCoreService(mgr)
+	svc.notifyOnce("expire:p", "Заголовок", "Текст")
+	svc.notifyOnce("expire:p", "Заголовок", "Текст")
+	if len(notices) != 1 {
+		t.Fatalf("notices = %d, want 1", len(notices))
+	}
+	if notices[0].Title != "Заголовок" {
+		t.Fatalf("notice = %+v", notices[0])
+	}
+}
+
+func TestExpectedUpdateSHA256(t *testing.T) {
+	svc := &CoreService{}
+	want := strings.Repeat("a", 64)
+	svc.latestUpdate = UpdateInfo{DownloadURL: "https://example.com/setup.exe", SHA256: want}
+	if got := svc.expectedSHA256("https://example.com/setup.exe"); got != want {
+		t.Fatalf("digest = %q, want %q", got, want)
+	}
+	if got := svc.expectedSHA256("https://example.com/other.exe"); got != "" {
+		t.Fatalf("digest for another URL = %q, want empty", got)
+	}
+	svc.latestUpdate.SHA256 = "short"
+	if got := svc.expectedSHA256("https://example.com/setup.exe"); got != "" {
+		t.Fatalf("invalid digest accepted: %q", got)
+	}
 }
 
 func TestUpdateProgress(t *testing.T) {

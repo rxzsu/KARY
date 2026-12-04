@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -451,5 +452,85 @@ func TestUpdateSettingsRestartsCoreOnPortChange(t *testing.T) {
 	}
 	if saved.MixedPort != newMixed || saved.ClashPort != newClash {
 		t.Fatalf("saved ports = %d/%d, want %d/%d", saved.MixedPort, saved.ClashPort, newMixed, newClash)
+	}
+}
+
+func TestKillSwitchOnUnexpectedExit(t *testing.T) {
+	core := filepath.Join("..", "assets", "bin", "sing-box.exe")
+	if _, err := os.Stat(core); err != nil {
+		t.Skip("core binary not found")
+	}
+
+	type proxyCall struct {
+		host   string
+		port   int
+		enable bool
+	}
+	var mu sync.Mutex
+	var calls []proxyCall
+	oldApply := applySystemProxy
+	applySystemProxy = func(host string, port int, enable bool) error {
+		mu.Lock()
+		calls = append(calls, proxyCall{host, port, enable})
+		mu.Unlock()
+		return nil
+	}
+	defer func() { applySystemProxy = oldApply }()
+
+	dir := t.TempDir()
+	store := NewStore(dir)
+	mixed := freePort(t, 32400)
+	clashPort := freePort(t, mixed+1)
+	set := defaultSettings()
+	set.MixedPort = mixed
+	set.ClashPort = clashPort
+	set.SystemProxy = false
+	set.KillSwitch = true
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveProfiles([]Profile{{ID: "p", Name: "p", Nodes: nodes}}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewManager(store, core, nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+
+	m.mu.RLock()
+	cmd := m.cmd
+	done := m.waitDone
+	m.mu.RUnlock()
+	if cmd == nil || done == nil {
+		t.Fatal("no process to kill")
+	}
+	_ = cmd.Process.Kill()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("watch did not report process exit")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	blocked := false
+	for _, c := range calls {
+		if c.enable && c.port == 9 {
+			blocked = true
+		}
+	}
+	if !blocked {
+		t.Fatalf("kill switch did not set a dead proxy: %+v", calls)
+	}
+	if !strings.Contains(m.State().LastError, "kill switch") {
+		t.Fatalf("last error = %q", m.State().LastError)
 	}
 }

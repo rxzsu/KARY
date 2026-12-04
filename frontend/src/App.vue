@@ -20,6 +20,11 @@ interface UpdateProgressData {
   percent: number
 }
 
+interface AppNotice {
+  title: string
+  body: string
+}
+
 const store = useCore()
 const showSidebar = ref(true)
 const isTray = window.location.hash === '#/tray'
@@ -29,7 +34,10 @@ const updating = ref(false)
 const updateErr = ref('')
 const updateProgress = ref<UpdateProgressData | null>(null)
 const ctxMenu = ref<{ x: number; y: number } | null>(null)
+const notice = ref<AppNotice | null>(null)
 let unsubUpdateProgress: (() => void) | undefined
+let unsubNotice: (() => void) | undefined
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
 const updatePercent = computed(() => {
   const p = updateProgress.value?.percent ?? 0
@@ -88,6 +96,15 @@ onMounted(async () => {
     // No Wails runtime in a plain browser preview.
   }
   try {
+    unsubNotice = Events.On('core:notice', (e) => {
+      notice.value = e.data as AppNotice
+      if (noticeTimer) clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => (notice.value = null), 6000)
+    })
+  } catch {
+    // No Wails runtime in a plain browser preview.
+  }
+  try {
     await store.init()
   } catch {
     // Bindings are unavailable in a plain browser preview.
@@ -108,7 +125,11 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => unsubUpdateProgress?.())
+onBeforeUnmount(() => {
+  unsubUpdateProgress?.()
+  unsubNotice?.()
+  if (noticeTimer) clearTimeout(noticeTimer)
+})
 </script>
 
 <template>
@@ -252,6 +273,22 @@ onBeforeUnmount(() => unsubUpdateProgress?.())
         </div>
       </div>
     </Transition>
+
+    <Transition name="notice">
+      <div
+        v-if="notice"
+        class="fixed bottom-20 right-5 z-[80] w-[300px] rounded-2xl border border-white/15 bg-[#141419]/95 px-4 py-3 shadow-[0_16px_44px_rgba(0,0,0,0.75)] backdrop-blur-xl"
+      >
+        <div class="text-[12.5px] font-semibold text-white/95">{{ notice.title }}</div>
+        <div class="mt-1 text-[11.5px] leading-relaxed text-white/60">{{ notice.body }}</div>
+        <button
+          class="absolute right-2.5 top-2.5 text-[11px] text-white/35 transition hover:text-white"
+          @click="notice = null"
+        >
+          ✕
+        </button>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -263,5 +300,16 @@ onBeforeUnmount(() => unsubUpdateProgress?.())
 .welcome-exit-leave-to {
   opacity: 0;
   transform: scale(1.03);
+}
+
+.notice-enter-active,
+.notice-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.notice-enter-from,
+.notice-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
 }
 </style>

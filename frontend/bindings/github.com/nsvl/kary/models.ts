@@ -83,6 +83,7 @@ export class UpdateInfo {
     "version": string;
     "notes": string;
     "downloadUrl": string;
+    "sha256": string;
     "prerelease": boolean;
 
     /** Creates a new UpdateInfo instance. */
@@ -98,6 +99,9 @@ export class UpdateInfo {
         }
         if (!("downloadUrl" in $$source)) {
             this["downloadUrl"] = "";
+        }
+        if (!("sha256" in $$source)) {
+            this["sha256"] = "";
         }
         if (!("prerelease" in $$source)) {
             this["prerelease"] = false;
