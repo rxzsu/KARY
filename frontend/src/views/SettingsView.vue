@@ -200,7 +200,7 @@ const updatePercent = computed(() =>
 
 onMounted(async () => {
   try {
-    processNames.value = await CoreService.ListProcesses()
+    processNames.value = (await CoreService.ListProcesses()) ?? []
   } catch {
     processNames.value = []
   }
