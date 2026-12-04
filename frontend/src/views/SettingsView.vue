@@ -1,11 +1,56 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Events } from '@wailsio/runtime'
 import { motion } from 'motion-v'
 import { useCore } from '../stores/core'
 import StyledSelect from '../components/StyledSelect.vue'
+import { fmtBytes } from '../lib/format'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
+import type { UpdateInfo } from '../../bindings/github.com/nsvl/kary/models'
+
+type SettingsSection = 'menu' | 'network' | 'ping' | 'routing' | 'other' | 'about'
+
+const sections: Array<{
+  id: Exclude<SettingsSection, 'menu'>
+  title: string
+  hint: string
+  icon: string
+}> = [
+  {
+    id: 'network',
+    title: 'Сеть и прокси',
+    hint: 'системный прокси, порты, TUN, автозапуск',
+    icon: 'M10 2.8a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4ZM2.8 10h14.4M10 2.8c2 2 2 12.4 0 14.4',
+  },
+  {
+    id: 'ping',
+    title: 'Пинг',
+    hint: 'метод проверки и вид задержки',
+    icon: 'M9 2 4 10h4l-1 6 7-9h-4l1-5Z',
+  },
+  {
+    id: 'routing',
+    title: 'Маршрутизация',
+    hint: 'правила, домены и split tunneling',
+    icon: 'M4 5h5v4H4zM11 11h5v4h-5zM6.5 9v4h5',
+  },
+  {
+    id: 'other',
+    title: 'Обновления',
+    hint: 'бета-канал и проверка новых версий',
+    icon: 'M13.5 3.5a5.5 5.5 0 1 0 1.6 8.8M13.5 2.5v3h-3',
+  },
+  {
+    id: 'about',
+    title: 'О программе',
+    hint: 'версия, ядро и путь к данным',
+    icon: 'M10 9v5M10 6.2v.1M10 2.8a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4Z',
+  },
+]
 
 const store = useCore()
+const section = ref<SettingsSection>('menu')
+const sectionMeta = computed(() => sections.find((s) => s.id === section.value))
 const mixedPort = ref(store.settings.mixedPort)
 const sysProxy = ref(store.settings.systemProxy)
 const autostart = ref(store.settings.launchAtLogin)
@@ -104,15 +149,63 @@ function removeRule(idx: number) {
 const saved = ref('')
 const failed = ref(false)
 const checkingUpdate = ref(false)
+const downloadingUpdate = ref(false)
+const availableUpdate = ref<UpdateInfo | null>(null)
 const updateStatus = ref('')
+const downloadLoaded = ref(0)
+const downloadTotal = ref(0)
+const downloadPercent = ref(-1)
+let unsubUpdateProgress: (() => void) | undefined
+
+const updateHasTotal = computed(() => downloadTotal.value > 0)
+const updatePercent = computed(() =>
+  downloadPercent.value >= 0 ? Math.min(100, Math.round(downloadPercent.value)) : 0,
+)
+
+onMounted(() => {
+  try {
+    unsubUpdateProgress = Events.On('core:update-progress', (e) => {
+      if (!downloadingUpdate.value) return
+      const p = e.data as { loaded: number; total: number; percent: number }
+      downloadLoaded.value = p.loaded ?? 0
+      downloadTotal.value = p.total ?? 0
+      downloadPercent.value = p.percent ?? -1
+    })
+  } catch {
+    // No Wails runtime in a plain browser preview.
+  }
+})
+
+onBeforeUnmount(() => unsubUpdateProgress?.())
+
+async function downloadUpdate() {
+  const url = availableUpdate.value?.downloadUrl
+  if (!url || downloadingUpdate.value) return
+  downloadingUpdate.value = true
+  downloadLoaded.value = 0
+  downloadTotal.value = 0
+  downloadPercent.value = -1
+  updateStatus.value = 'Скачивание…'
+  try {
+    await CoreService.ApplyUpdate(url)
+  } catch (e: any) {
+    updateStatus.value = String(e?.message ?? 'Не удалось скачать обновление')
+    downloadingUpdate.value = false
+  }
+}
 
 async function checkUpdatesNow() {
-  if (checkingUpdate.value) return
+  if (checkingUpdate.value || downloadingUpdate.value) return
+  if (availableUpdate.value) {
+    await downloadUpdate()
+    return
+  }
   checkingUpdate.value = true
   updateStatus.value = ''
   try {
     const u = await CoreService.CheckUpdate()
     if (u?.available) {
+      availableUpdate.value = u
       updateStatus.value = `Доступна новая версия: ${u.version}`
     } else {
       updateStatus.value = 'У вас актуальная версия'
@@ -165,13 +258,29 @@ async function save() {
 <template>
   <section class="h-full overflow-y-auto">
     <div class="mx-auto w-full max-w-[680px] px-8 pt-6 pb-24">
-      <div class="flex items-center justify-between">
-        <div>
-          <h1 class="text-[17px] font-semibold tracking-tight text-white/95">Настройки</h1>
-          <p class="mt-0.5 text-[12px] text-white/45">сеть, пинг и параметры приложения</p>
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-3">
+          <button
+            v-if="section !== 'menu'"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/60 transition hover:border-white/25 hover:text-white"
+            title="Назад к разделам"
+            @click="section = 'menu'"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <path d="m10 3-5 5 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <h1 class="truncate text-[17px] font-semibold tracking-tight text-white/95">
+              {{ sectionMeta?.title ?? 'Настройки' }}
+            </h1>
+            <p class="mt-0.5 truncate text-[12px] text-white/45">
+              {{ sectionMeta?.hint ?? 'настройки по разделам' }}
+            </p>
+          </div>
         </div>
         <button
-          class="flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-semibold transition-all duration-300 active:scale-[0.97]"
+          class="flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-semibold transition-all duration-300 active:scale-[0.97]"
           :class="
             saved && !failed
               ? 'bg-emerald-500 text-white'
@@ -203,8 +312,30 @@ async function save() {
         {{ saved }}
       </p>
 
+      <div v-if="section === 'menu'" class="mt-6 space-y-2">
+        <button
+          v-for="s in sections"
+          :key="s.id"
+          class="flex w-full items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:border-white/20 hover:bg-white/[0.06] active:scale-[0.99]"
+          @click="section = s.id"
+        >
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40 text-white/70">
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none">
+              <path :d="s.icon" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-[13px] font-medium text-white/90">{{ s.title }}</span>
+            <span class="mt-0.5 block truncate text-[11.5px] text-white/45">{{ s.hint }}</span>
+          </span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" class="shrink-0 text-white/30">
+            <path d="m6 3 5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+
       <!-- Сеть -->
-      <div class="mt-6">
+      <div v-if="section === 'network'" class="mt-6">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Сеть</div>
         <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
@@ -287,7 +418,7 @@ async function save() {
       </div>
 
       <!-- Пинг -->
-      <div class="mt-5">
+      <div v-if="section === 'ping'" class="mt-5">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Пинг</div>
         <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
@@ -350,7 +481,7 @@ async function save() {
       </div>
 
       <!-- Маршрутизация (Split Tunneling) -->
-      <div class="mt-5">
+      <div v-if="section === 'routing'" class="mt-5">
         <div class="mb-2 flex items-center justify-between px-1">
           <span class="text-[11px] font-medium text-white/45">Правила маршрутизации</span>
           <div class="flex gap-1.5">
@@ -421,7 +552,7 @@ async function save() {
       </div>
 
       <!-- Другое -->
-      <div class="mt-5">
+      <div v-if="section === 'other'" class="mt-5">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Другое</div>
         <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
@@ -442,17 +573,59 @@ async function save() {
           </div>
           <button
             class="flex w-full items-center justify-between px-4 py-3.5 text-left text-[13px] font-medium text-white/90 transition hover:bg-white/[0.04] disabled:opacity-50"
-            :disabled="checkingUpdate"
+            :disabled="checkingUpdate || downloadingUpdate"
             @click="checkUpdatesNow"
           >
-            <span>{{ checkingUpdate ? 'Проверка обновлений…' : 'Проверить обновления' }}</span>
+            <span>
+              {{
+                checkingUpdate
+                  ? 'Проверка обновлений…'
+                  : downloadingUpdate
+                    ? 'Скачивание…'
+                    : availableUpdate
+                      ? 'Скачать обновление'
+                      : 'Проверить обновления'
+              }}
+            </span>
             <span class="text-[11.5px] text-white/45">{{ updateStatus || '›' }}</span>
           </button>
+          <div v-if="availableUpdate || downloadingUpdate" class="border-t border-white/[0.06] px-4 py-3.5">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[12.5px] font-medium text-white/90">KARY {{ availableUpdate?.version }}</div>
+                <div class="mt-0.5 truncate text-[11px] text-white/45">
+                  {{
+                    downloadingUpdate
+                      ? updateHasTotal
+                        ? `${fmtBytes(downloadLoaded)} / ${fmtBytes(downloadTotal)}`
+                        : `${fmtBytes(downloadLoaded)} загружено`
+                      : 'нажмите «Скачать», чтобы установить'
+                  }}
+                </div>
+              </div>
+              <button
+                v-if="!downloadingUpdate"
+                class="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#050506] transition hover:bg-white/90"
+                @click="downloadUpdate"
+              >
+                Скачать
+              </button>
+              <span v-else class="shrink-0 text-[12px] font-semibold tabular-nums text-emerald-300">
+                {{ updateHasTotal ? `${updatePercent}%` : '…' }}
+              </span>
+            </div>
+            <div v-if="downloadingUpdate" class="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                class="h-full rounded-full bg-white transition-[width] duration-200 ease-out"
+                :style="{ width: updateHasTotal ? `${Math.max(2, updatePercent)}%` : '35%' }"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- О программе -->
-      <div class="mt-5">
+      <div v-if="section === 'about'" class="mt-5">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">О программе</div>
         <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[12.5px]">
           <div class="flex items-center justify-between px-4 py-3">
@@ -473,6 +646,14 @@ async function save() {
           </div>
         </div>
       </div>
+
+      <button
+        v-if="section !== 'menu'"
+        class="mt-6 text-[11.5px] text-white/45 transition-colors hover:text-white"
+        @click="section = 'menu'"
+      >
+        ← Назад к разделам
+      </button>
     </div>
   </section>
 </template>

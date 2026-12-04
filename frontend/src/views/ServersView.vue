@@ -222,7 +222,6 @@ function formatStack(n: any): string {
                   {{ formatStack(n) }}
                 </span>
               </span>
-              <span class="block truncate text-[11px] text-white/45">{{ n.host }}:{{ n.port }}</span>
             </span>
             <span class="shrink-0 text-[12px] tabular-nums" :class="delayTone(n.delay)">
               {{ delayLabel(n.delay) }}
