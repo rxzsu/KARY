@@ -12,6 +12,41 @@ const pingMethod = ref((store.settings as any).pingMethod || 'proxy_get')
 const pingDisplay = ref((store.settings as any).pingDisplay || 'ms')
 const betaChannel = ref(Boolean((store.settings as any).betaChannel))
 const tunMode = ref(Boolean((store.settings as any).tunMode))
+const needAdminPrompt = ref(false)
+
+async function toggleTun() {
+  const next = !tunMode.value
+  tunMode.value = next
+  if (next) {
+    try {
+      const admin = await CoreService.IsAdmin()
+      needAdminPrompt.value = !admin
+    } catch {
+      needAdminPrompt.value = false
+    }
+  } else {
+    needAdminPrompt.value = false
+  }
+}
+
+async function restartAsAdmin() {
+  try {
+    await store.saveSettings({
+      mixedPort: Number(mixedPort.value) || 2080,
+      systemProxy: sysProxy.value,
+      launchAtLogin: autostart.value,
+      pingMethod: pingMethod.value,
+      pingDisplay: pingDisplay.value,
+      betaChannel: betaChannel.value,
+      tunMode: true,
+      customRules: customRules.value,
+    } as any)
+    await CoreService.RestartAsAdmin()
+  } catch (e: any) {
+    failed.value = true
+    saved.value = String(e?.message ?? e)
+  }
+}
 const customRules = ref<Array<{ kind: string; value: string; target: string }>>(
   Array.isArray((store.settings as any).customRules) ? [...(store.settings as any).customRules] : [],
 )
@@ -169,21 +204,35 @@ async function save() {
             />
           </div>
 
-          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
-            <div>
-              <div class="text-[13px] font-medium text-white/90">TUN-режим (системный VPN)</div>
-              <div class="mt-0.5 text-[11.5px] text-white/45">заворачивает весь трафик ПК (игры, Discord); нужны права админа</div>
+          <div class="px-4 py-3.5">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-[13px] font-medium text-white/90">TUN-режим (системный VPN)</div>
+                <div class="mt-0.5 text-[11.5px] text-white/45">заворачивает весь трафик ПК (игры, Discord); нужны права админа</div>
+              </div>
+              <button
+                class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+                :class="tunMode ? 'bg-emerald-500' : 'bg-white/15'"
+                @click="toggleTun"
+              >
+                <span
+                  class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                  :class="tunMode ? 'left-[22px]' : 'left-0.5'"
+                />
+              </button>
             </div>
-            <button
-              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
-              :class="tunMode ? 'bg-emerald-500' : 'bg-white/15'"
-              @click="tunMode = !tunMode"
+            <div
+              v-if="needAdminPrompt"
+              class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-amber-400/25 bg-amber-400/10 px-3.5 py-2.5"
             >
-              <span
-                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
-                :class="tunMode ? 'left-[22px]' : 'left-0.5'"
-              />
-            </button>
+              <span class="text-[11.5px] text-amber-200/90">Для работы TUN-режима нужны права администратора</span>
+              <button
+                class="shrink-0 rounded-full bg-amber-300/20 px-3 py-1 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-300/30"
+                @click="restartAsAdmin"
+              >
+                Запустить от админа
+              </button>
+            </div>
           </div>
 
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">

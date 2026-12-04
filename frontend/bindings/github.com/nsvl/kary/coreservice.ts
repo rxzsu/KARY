@@ -89,6 +89,10 @@ export function ImportSubscription(link: string, name: string, ageKey: string): 
     return $Call.ByID(647969046, link, name, ageKey);
 }
 
+export function IsAdmin(): $CancellablePromise<boolean> {
+    return $Call.ByID(3684797425);
+}
+
 export function PingNodes(): $CancellablePromise<core$0.Node[] | null> {
     return $Call.ByID(4207349091);
 }
@@ -106,6 +110,10 @@ export function RefreshProfile(id: string, ageKey: string): $CancellablePromise<
 
 export function RemoveProfile(id: string): $CancellablePromise<void> {
     return $Call.ByID(3206712439, id);
+}
+
+export function RestartAsAdmin(): $CancellablePromise<void> {
+    return $Call.ByID(3778614920);
 }
 
 export function SaveSettings(patch: core$0.Settings): $CancellablePromise<core$0.Settings> {
