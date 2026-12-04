@@ -6,7 +6,7 @@ export {
     CoreService
 };
 
-export {
+export type {
     IPInfo,
     SpeedResult,
     UpdateInfo
