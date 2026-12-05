@@ -57,6 +57,10 @@ func (s *InstallerService) Close() {
 	}
 }
 
+func hideChildConsole(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+}
+
 func cleanupInstallerCopy() {
 	path, err := os.Executable()
 	if err != nil {
@@ -79,7 +83,7 @@ func (s *InstallerService) BrowseDir(current string) string {
 	}
 	ps += ` if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }`
 	cmd := exec.Command("powershell", "-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", ps)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	hideChildConsole(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return current
@@ -143,7 +147,7 @@ func waitForProcess(pid int, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		cmd := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/FO", "CSV", "/NH")
-		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		hideChildConsole(cmd)
 		out, err := cmd.Output()
 		if err == nil && !strings.Contains(string(out), fmt.Sprintf("\"%d\"", pid)) {
 			return nil
@@ -245,7 +249,7 @@ func createShortcut(target, specialFolder, name string) error {
 		strings.ReplaceAll(target, "'", "''"),
 	)
 	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	hideChildConsole(cmd)
 	return cmd.Run()
 }
 

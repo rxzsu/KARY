@@ -177,6 +177,20 @@ func (m *Manager) SaveProfile(p Profile) error {
 	return nil
 }
 
+func (m *Manager) RenameProfile(id, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("имя профиля не может быть пустым")
+	}
+	for _, p := range m.Profiles() {
+		if p.ID == id {
+			p.Name = name
+			return m.SaveProfile(p)
+		}
+	}
+	return errors.New("подписка не найдена")
+}
+
 // RemoveProfile deletes a subscription and switches to another one if needed.
 func (m *Manager) RemoveProfile(id string) error {
 	m.mu.Lock()
