@@ -15,6 +15,8 @@ import (
 type Store struct {
 	dir string
 	mu  sync.Mutex
+	// writeHook allows deterministic persistence-failure tests.
+	writeHook func(name string, data []byte) error
 }
 
 func NewStore(dir string) *Store {
@@ -24,7 +26,10 @@ func NewStore(dir string) *Store {
 func (s *Store) Dir() string { return s.dir }
 
 func (s *Store) ensure() error {
-	return os.MkdirAll(s.dir, 0o755)
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+		return err
+	}
+	return restrictFile(s.dir, true)
 }
 
 func (s *Store) Path(name string) string { return filepath.Join(s.dir, name) }
@@ -46,7 +51,16 @@ func (s *Store) writeJSON(name string, v any) error {
 		return err
 	}
 	tmp := s.Path(name) + ".tmp"
+	if s.writeHook != nil {
+		if err := s.writeHook(name, b); err != nil {
+			return err
+		}
+	}
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	if err := restrictFile(tmp, false); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	return os.Rename(tmp, s.Path(name))
@@ -127,7 +141,13 @@ func (s *Store) WriteConfig(data []byte) (string, error) {
 		return "", err
 	}
 	path := s.Path("config.json")
-	return path, os.WriteFile(path, data, 0o644)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return "", err
+	}
+	if err := restrictFile(path, false); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // Touch returns a fresh modification timestamp.

@@ -44,6 +44,8 @@ type CoreService struct {
 	notices  map[string]time.Time
 }
 
+var updateHTTPClient = func(s *CoreService) *http.Client { return s.proxyHTTPClient(60 * time.Second) }
+
 func (s *CoreService) ShowMainWindow() {
 	if s.trayWin != nil {
 		s.trayWin.Hide()
@@ -407,9 +409,13 @@ func fetchSubscription(link string) ([]byte, http.Header, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, nil, fmt.Errorf("сервер ответил %s", resp.Status)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	const maxSubscriptionBytes = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSubscriptionBytes+1))
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(body) > maxSubscriptionBytes {
+		return nil, nil, fmt.Errorf("подписка превышает лимит 8 МБ")
 	}
 	return body, resp.Header, nil
 }
@@ -660,9 +666,8 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 			break
 		}
 	}
-	if dlURL == "" && len(rel.Assets) > 0 {
-		dlURL = rel.Assets[0].BrowserDownloadURL
-		digest = rel.Assets[0].Digest
+	if dlURL != "" && !isValidSHA256(strings.TrimPrefix(strings.TrimSpace(digest), "sha256:")) {
+		return UpdateInfo{}, fmt.Errorf("установщик релиза не содержит корректный SHA256")
 	}
 
 	info := UpdateInfo{
@@ -677,6 +682,19 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 	s.latestUpdate = info
 	s.updateMu.Unlock()
 	return info, nil
+}
+
+func isValidSHA256(digest string) bool {
+	digest = strings.TrimSpace(digest)
+	if len(digest) != 64 {
+		return false
+	}
+	for _, r := range digest {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
+			return false
+		}
+	}
+	return true
 }
 
 // isNewerVersion compares versions like "2026.12.03" and "2026.12.03-beta.8".
@@ -769,11 +787,29 @@ func (s *CoreService) expectedSHA256(downloadURL string) string {
 
 // ApplyUpdate downloads the installer from downloadURL, launches it, and quits the app.
 func (s *CoreService) ApplyUpdate(downloadURL string) error {
-	if downloadURL == "" {
-		return fmt.Errorf("пустая ссылка на обновление")
+	expected := s.expectedSHA256(downloadURL)
+	if expected == "" {
+		return fmt.Errorf("обновление не подтверждено: сначала проверьте доступный релиз с SHA256")
 	}
-	client := s.proxyHTTPClient(60 * time.Second)
-	resp, err := client.Get(downloadURL)
+	client := updateHTTPClient(s)
+	parsed, err := url.Parse(downloadURL)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+		return fmt.Errorf("недопустимая ссылка обновления")
+	}
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" {
+			return fmt.Errorf("перенаправление обновления должно использовать HTTPS")
+		}
+		if len(via) >= 5 {
+			return fmt.Errorf("слишком много перенаправлений")
+		}
+		return nil
+	}
+	req, err := http.NewRequest(http.MethodGet, parsed.String(), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -783,6 +819,9 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	}
 
 	total := resp.ContentLength
+	if total > 512<<20 {
+		return fmt.Errorf("установщик превышает лимит 512 МБ")
+	}
 	s.mgr.Emit("core:update-progress", updateProgress(0, total))
 
 	tmpPath := filepath.Join(os.TempDir(), "KARY-Setup-Update.exe")
@@ -799,19 +838,25 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 			s.mgr.Emit("core:update-progress", p)
 		},
 	}
-	if _, err := io.Copy(writer, resp.Body); err != nil {
+	if _, err := io.Copy(writer, io.LimitReader(resp.Body, (512<<20)+1)); err != nil {
 		_ = f.Close()
+		_ = os.Remove(tmpPath)
 		return err
 	}
-	_ = f.Close()
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if writer.loaded > 512<<20 {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("установщик превышает лимит 512 МБ")
+	}
 	s.mgr.Emit("core:update-progress", updateProgress(writer.loaded, total))
 
-	if expected := s.expectedSHA256(downloadURL); expected != "" {
-		got := hex.EncodeToString(hasher.Sum(nil))
-		if !strings.EqualFold(got, expected) {
-			_ = os.Remove(tmpPath)
-			return fmt.Errorf("SHA256 обновления не совпал: получен %s, ожидался %s", got, expected)
-		}
+	got := hex.EncodeToString(hasher.Sum(nil))
+	if !strings.EqualFold(got, expected) {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("SHA256 обновления не совпал")
 	}
 
 	installer := exec.Command(tmpPath)

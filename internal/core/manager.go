@@ -139,6 +139,8 @@ func (m *Manager) activeProfileLocked() *Profile {
 // SaveProfile inserts or updates a subscription.
 func (m *Manager) SaveProfile(p Profile) error {
 	m.mu.Lock()
+	oldProfiles := append([]Profile(nil), m.profiles...)
+	oldSettings, oldStateProfile := m.settings, m.state.ActiveProfile
 	replaced := false
 	for i := range m.profiles {
 		if m.profiles[i].ID == p.ID {
@@ -160,9 +162,12 @@ func (m *Manager) SaveProfile(p Profile) error {
 	m.mu.Unlock()
 
 	if err := m.store.SaveProfiles(list); err != nil {
+		m.rollbackProfiles(oldProfiles, oldSettings, oldStateProfile)
 		return err
 	}
 	if err := m.store.SaveSettings(set); err != nil {
+		_ = m.store.SaveProfiles(oldProfiles)
+		m.rollbackProfiles(oldProfiles, oldSettings, oldStateProfile)
 		return err
 	}
 	m.emitState()
@@ -175,6 +180,9 @@ func (m *Manager) SaveProfile(p Profile) error {
 // RemoveProfile deletes a subscription and switches to another one if needed.
 func (m *Manager) RemoveProfile(id string) error {
 	m.mu.Lock()
+	oldProfiles := append([]Profile(nil), m.profiles...)
+	oldSettings, oldStateProfile := m.settings, m.state.ActiveProfile
+	runningActiveRemoved := m.state.Running && m.settings.ActiveProfile == id
 	out := m.profiles[:0]
 	for _, p := range m.profiles {
 		if p.ID != id {
@@ -193,9 +201,28 @@ func (m *Manager) RemoveProfile(id string) error {
 	m.mu.Unlock()
 
 	if err := m.store.SaveProfiles(list); err != nil {
+		m.rollbackProfiles(oldProfiles, oldSettings, oldStateProfile)
 		return err
 	}
-	return m.store.SaveSettings(set)
+	if err := m.store.SaveSettings(set); err != nil {
+		_ = m.store.SaveProfiles(oldProfiles)
+		m.rollbackProfiles(oldProfiles, oldSettings, oldStateProfile)
+		return err
+	}
+	m.mu.Lock()
+	m.state.ActiveProfile = set.ActiveProfile
+	m.mu.Unlock()
+	m.emitState()
+	if runningActiveRemoved {
+		m.notifyConfigStale()
+	}
+	return nil
+}
+
+func (m *Manager) rollbackProfiles(profiles []Profile, settings Settings, stateProfile string) {
+	m.mu.Lock()
+	m.profiles, m.settings, m.state.ActiveProfile = profiles, settings, stateProfile
+	m.mu.Unlock()
 }
 
 // UseProfile switches the active subscription.
@@ -227,6 +254,7 @@ func (m *Manager) notifyConfigStale() {
 // UpdateSettings patches ports and toggles.
 func (m *Manager) UpdateSettings(patch Settings) error {
 	m.mu.Lock()
+	previous := m.settings
 	oldAutostart := m.settings.LaunchAtLogin
 	oldProxy := m.settings.SystemProxy
 	oldMixedPort := m.settings.MixedPort
@@ -278,10 +306,19 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	}
 
 	if err := m.store.SaveSettings(set); err != nil {
+		m.mu.Lock()
+		m.settings = previous
+		m.state.MixedPort = previous.MixedPort
+		m.mu.Unlock()
 		return err
 	}
 	if set.LaunchAtLogin != oldAutostart {
 		if err := SetLaunchAtLogin(set.LaunchAtLogin); err != nil {
+			_ = m.store.SaveSettings(previous)
+			m.mu.Lock()
+			m.settings = previous
+			m.state.MixedPort = previous.MixedPort
+			m.mu.Unlock()
 			return fmt.Errorf("автозапуск: %w", err)
 		}
 	}
@@ -295,14 +332,14 @@ func (m *Manager) UpdateSettings(patch Settings) error {
 	m.mu.Unlock()
 	m.emitState()
 
-	// The running core was configured with the old ports. Restart it so the new
-	// mixed/Clash listeners actually exist before we point the system proxy at them.
+	// Restart the core for listener or DNS changes and report failure to the UI.
 	if portsChanged || configChanged {
 		m.AddLog("warn", "настройки изменились — перезапускаю ядро")
 		if err := m.Stop(); err != nil {
 			return fmt.Errorf("перезапуск ядра (остановка): %w", err)
 		}
 		if err := m.Start(); err != nil {
+			m.AddLog("error", "ядро не запустилось после изменения DNS/портов: "+err.Error())
 			return fmt.Errorf("перезапуск ядра (запуск): %w", err)
 		}
 	}
@@ -687,8 +724,8 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 		m.state.LastError = "ядро завершилось неожиданно"
 	}
 	if kill {
-		m.state.SystemProxy = true
-		m.state.LastError = "kill switch: ядро упало"
+		m.state.SystemProxy = false // updated only after the proxy change succeeds
+		m.state.LastError = "kill switch: ядро упало; блокировка настраивается"
 	} else {
 		m.state.SystemProxy = false
 	}
@@ -701,7 +738,7 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 	if !stopping && wasActive {
 		body := "Прокси перестал работать. Переподключитесь."
 		if kill {
-			body = "Трафик заблокирован. Переподключитесь."
+			body = "Ядро отключилось. Проверяется блокировка через системный прокси."
 		}
 		m.Emit("core:notice", map[string]any{"title": "Ядро отключилось", "body": body})
 	}
@@ -710,11 +747,7 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 		if kill {
 			// Point the system proxy at a dead port so traffic fails closed
 			// instead of silently leaking when the core disappears.
-			if proxyErr := applySystemProxy("127.0.0.1", 9, true); proxyErr != nil {
-				m.addLog(LogEntry{Level: "error", Message: "kill switch не установлен: " + proxyErr.Error(), Time: time.Now().UnixMilli()})
-			} else {
-				m.addLog(LogEntry{Level: "error", Message: "kill switch: ядро упало, трафик заблокирован", Time: time.Now().UnixMilli()})
-			}
+			m.activateKillSwitch()
 			if m.emit != nil {
 				m.emit("core:kill-switch", map[string]any{"active": true})
 			}
@@ -729,6 +762,25 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 	}
 	m.emitState()
 	close(done)
+}
+
+func (m *Manager) activateKillSwitch() bool {
+	err := applySystemProxy("127.0.0.1", 9, true)
+	m.mu.Lock()
+	if err != nil {
+		m.state.SystemProxy = false
+		m.state.LastError = "kill switch не установлен: " + err.Error()
+	} else {
+		m.state.SystemProxy = true
+		m.state.LastError = "kill switch: блокировка через системный прокси активна"
+	}
+	m.mu.Unlock()
+	if err != nil {
+		m.addLog(LogEntry{Level: "error", Message: "kill switch не установлен: " + err.Error(), Time: time.Now().UnixMilli()})
+		return false
+	}
+	m.addLog(LogEntry{Level: "error", Message: "kill switch: блокировка через системный прокси активна", Time: time.Now().UnixMilli()})
+	return true
 }
 
 func (m *Manager) trafficLoop() {
