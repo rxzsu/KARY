@@ -9,6 +9,7 @@ interface SelectOption {
 const props = defineProps<{
   modelValue: string
   options: SelectOption[]
+  ariaLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -59,6 +60,7 @@ onBeforeUnmount(() => {
       class="flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/50 px-2.5 py-1.5 text-[12px] text-white/85 outline-none transition duration-200 hover:border-white/25 hover:bg-white/[0.06] focus:border-white/30"
       :class="open ? 'border-white/25 bg-white/[0.07] text-white' : ''"
       aria-haspopup="listbox"
+      :aria-label="ariaLabel"
       :aria-expanded="open"
       @click.stop="toggle"
     >
@@ -79,7 +81,7 @@ onBeforeUnmount(() => {
       <div
         v-if="open"
         class="absolute left-0 z-50 min-w-full overflow-hidden rounded-xl border border-white/[0.14] bg-[#141419] p-1 shadow-[0_16px_44px_rgba(0,0,0,0.75)]"
-        :class="dropUp ? 'bottom-[calc(100%+6px)]' : 'top-[calc(100%+6px)]'"
+        :class="[dropUp ? 'bottom-[calc(100%+6px)]' : 'top-[calc(100%+6px)]', dropUp ? 'is-drop-up' : 'is-drop-down']"
         role="listbox"
         @click.stop
       >
@@ -116,9 +118,22 @@ onBeforeUnmount(() => {
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
 
-.styled-select-enter-from,
-.styled-select-leave-to {
+.styled-select-enter-from.is-drop-down,
+.styled-select-leave-to.is-drop-down {
   opacity: 0;
   transform: translateY(-4px) scale(0.98);
+}
+
+.styled-select-enter-from.is-drop-up,
+.styled-select-leave-to.is-drop-up {
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .styled-select-enter-active,
+  .styled-select-leave-active {
+    transition-duration: 0.01ms;
+  }
 }
 </style>
