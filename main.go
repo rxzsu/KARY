@@ -74,7 +74,8 @@ func main() {
 			application.NewService(svc),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(embeddedFS),
+			Handler:    application.AssetFileServerFS(embeddedFS),
+			Middleware: compressedAssetMiddleware(embeddedFS),
 		},
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: false,

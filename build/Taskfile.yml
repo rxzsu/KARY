@@ -84,6 +84,7 @@ tasks:
       - exclude: node_modules/**/*
     generates:
       - dist/**/*
+      - '{{if and (eq .SERVER_MODE "true") (ne .DEV "true")}}node_modules/.cache/kary-server-assets{{else}}node_modules/.cache/kary-desktop-assets{{end}}'
     deps:
       - task: install:frontend:deps
       - task: generate:bindings
@@ -98,6 +99,9 @@ tasks:
           SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
+      KARY_SERVER_BUILD: '{{if eq .SERVER_MODE "true"}}true{{else}}false{{end}}'
+    vars:
+      SERVER_MODE: '{{.SERVER_MODE | default "false"}}'
 
   frontend:run:
     summary: Run a frontend script with selected runner
@@ -250,6 +254,7 @@ tasks:
     deps:
       - task: build:frontend
         vars:
+          SERVER_MODE: "true"
           DEV:
             ref: .DEV
           BUILD_FLAGS:
@@ -290,6 +295,7 @@ tasks:
       # build the Docker image compiles, not the default-tag build.
       - task: build:frontend
         vars:
+          SERVER_MODE: "true"
           BUILD_FLAGS: "-tags server,production"
     cmds:
       - >-
