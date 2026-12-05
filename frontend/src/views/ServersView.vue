@@ -2,11 +2,20 @@
 import { computed, ref } from 'vue'
 import ImportDialog from '../components/ImportDialog.vue'
 import { useCore } from '../stores/core'
+import { CoreService } from '../../bindings/github.com/nsvl/kary'
 import { delayLabel, delayTone, fmtDate, trafficPercent, trafficSummary, typeBadge } from '../lib/format'
 
 const store = useCore()
 const showImport = ref(false)
 const query = ref('')
+async function renameActiveProfile() {
+  const p = store.activeProfile
+  if (!p) return
+  const next = window.prompt('Новое имя профиля', p.name)?.trim()
+  if (!next || next === p.name) return
+  try { await CoreService.RenameProfile(p.id, next); await store.refreshAll() }
+  catch (e: any) { store.error = String(e?.message ?? e) }
+}
 const sortMode = ref<'default' | 'latency' | 'favorites'>('default')
 
 const limit = computed(() => {
@@ -104,6 +113,7 @@ function formatStack(n: any): string {
           <h1 class="text-[15px] font-semibold text-white/90">Серверы</h1>
           <p class="mt-0.5 text-[12px] text-muted">
             {{ store.activeProfile?.name || 'профиль не выбран' }} · {{ store.nodes.length }} узлов
+            <button v-if="store.activeProfile" class="ml-1 text-[11px] text-white/40 hover:text-white" title="Переименовать профиль" @click="renameActiveProfile">Переименовать</button>
             <span v-if="store.activeProfile?.rules?.length"> · {{ store.activeProfile.rules.length }} правил</span>
           </p>
           <div v-if="limit" class="mt-2 flex items-center gap-2.5">

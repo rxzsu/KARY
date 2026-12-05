@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -230,6 +231,45 @@ func (s *CoreService) UseProfile(id string) error { return s.mgr.UseProfile(id) 
 
 func (s *CoreService) RemoveProfile(id string) error { return s.mgr.RemoveProfile(id) }
 
+func (s *CoreService) RenameProfile(id, name string) error { return s.mgr.RenameProfile(id, name) }
+
+func (s *CoreService) ExportProfiles() (string, error) {
+	profiles := s.mgr.Profiles()
+	for i := range profiles {
+		profiles[i].AgeKey = ""
+		profiles[i].SubURL = ""
+	}
+	b, err := json.MarshalIndent(profiles, "", "  ")
+	return string(b), err
+}
+
+func (s *CoreService) ImportProfiles(data string) (int, error) {
+	var profiles []core.Profile
+	if err := json.Unmarshal([]byte(data), &profiles); err != nil {
+		return 0, fmt.Errorf("файл профилей: %w", err)
+	}
+	if len(profiles) == 0 || len(profiles) > 100 {
+		return 0, fmt.Errorf("в файле должно быть от 1 до 100 профилей")
+	}
+	count := 0
+	for _, p := range profiles {
+		if len(p.Nodes) == 0 || len(p.Nodes) > 2000 {
+			return count, fmt.Errorf("профиль %q содержит недопустимое число серверов", p.Name)
+		}
+		p.ID = newID()
+		p.AgeKey = ""
+		if p.Name == "" {
+			p.Name = "Импортированный профиль"
+		}
+		p.SubURL = "" // exported files deliberately omit credentials and update URLs
+		if err := s.mgr.SaveProfile(p); err != nil {
+			return count, err
+		}
+		count++
+	}
+	return count, nil
+}
+
 // ImportSubscription downloads a subscription URL and stores it as a profile.
 func (s *CoreService) ImportSubscription(link, name, ageKey string) (core.Profile, error) {
 	link = strings.TrimSpace(link)
@@ -302,6 +342,9 @@ func (s *CoreService) refreshProfile(id, ageKey string) (core.Profile, error) {
 	if ageKey == "" {
 		ageKey = target.AgeKey
 	}
+	if err := s.backupProfile(*target); err != nil {
+		return core.Profile{}, fmt.Errorf("резервная копия профиля: %w", err)
+	}
 	body, hdr, err := fetchSubscription(target.SubURL)
 	if err != nil {
 		return core.Profile{}, err
@@ -326,6 +369,27 @@ func (s *CoreService) refreshProfile(id, ageKey string) (core.Profile, error) {
 		return core.Profile{}, err
 	}
 	return *target, nil
+}
+
+func (s *CoreService) backupProfile(p core.Profile) error {
+	profiles := s.mgr.Profiles()
+	for i := range profiles {
+		if profiles[i].ID == p.ID {
+			profiles[i] = p
+		}
+		profiles[i].AgeKey = ""
+		profiles[i].SubURL = ""
+	}
+	b, err := json.MarshalIndent(profiles, "", "  ")
+	if err != nil {
+		return err
+	}
+	backupDir := filepath.Join(s.mgr.DataDir(), "backups")
+	if err := os.MkdirAll(backupDir, 0o700); err != nil {
+		return err
+	}
+	name := fmt.Sprintf("profiles-%s-%d.json", p.ID, time.Now().Unix())
+	return os.WriteFile(filepath.Join(backupDir, name), b, 0o600)
 }
 
 // ImportLinks accepts pasted share links (one per line) as a local profile.

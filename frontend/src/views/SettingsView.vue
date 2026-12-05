@@ -179,6 +179,40 @@ function addPresetRule(kind: string, value: string, target: string) {
   customRules.value = [...customRules.value, { kind, value, target }]
 }
 
+const routingPresets = [
+  { title: 'Discord', kind: 'domain_suffix', value: 'discord.com', target: 'proxy' },
+  { title: 'YouTube', kind: 'domain_suffix', value: 'youtube.com', target: 'proxy' },
+  { title: 'Telegram', kind: 'process_name', value: 'Telegram.exe', target: 'proxy' },
+  { title: 'Браузер напрямую', kind: 'process_name', value: 'msedge.exe', target: 'direct' },
+]
+
+function addRoutingPreset(preset: (typeof routingPresets)[number]) {
+  addPresetRule(preset.kind, preset.value, preset.target)
+  saved.value = `Добавлено правило: ${preset.title}`
+}
+
+const profileFile = ref<HTMLInputElement | null>(null)
+const profileTransferStatus = ref('')
+async function exportProfiles() {
+  try {
+    const data = await CoreService.ExportProfiles()
+    const blob = new Blob([data], { type: 'application/json' })
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kary-profiles.json'; a.click(); URL.revokeObjectURL(a.href)
+    profileTransferStatus.value = 'Профили экспортированы. Ссылки и ключи доступа в файл не включены.'
+  } catch (e: any) { profileTransferStatus.value = String(e?.message ?? e) }
+}
+async function importProfiles(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    const count = await CoreService.ImportProfiles(await file.text())
+    await store.refreshAll()
+    profileTransferStatus.value = `Импортировано профилей: ${count}`
+  } catch (e: any) { profileTransferStatus.value = String(e?.message ?? e) }
+  finally { input.value = '' }
+}
+
 function removeRule(idx: number) {
   customRules.value = customRules.value.filter((_, i) => i !== idx)
 }
@@ -596,7 +630,7 @@ async function save() {
       <!-- Маршрутизация (Split Tunneling) -->
       <div v-if="section === 'routing'" class="mt-5">
         <div class="mb-2 flex items-center justify-between px-1">
-          <span class="text-[11px] font-medium text-white/45">Правила маршрутизации</span>
+          <div><span class="text-[11px] font-medium text-white/45">Мастер правил маршрутизации</span><p class="mt-0.5 text-[10px] text-white/30">Выбери приложение или домен, затем направление трафика</p></div>
           <div class="flex gap-1.5">
             <button
               class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[10.5px] text-white/65 transition hover:bg-white/[0.1] hover:text-white"
@@ -611,6 +645,9 @@ async function save() {
               + discord.com через VPN
             </button>
           </div>
+        </div>
+        <div class="mb-3 flex flex-wrap gap-1.5">
+          <button v-for="preset in routingPresets" :key="preset.title" class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] text-white/65 hover:bg-white/[0.1]" @click="addRoutingPreset(preset)">+ {{ preset.title }} · {{ preset.target === 'proxy' ? 'VPN' : 'напрямую' }}</button>
         </div>
         <div class="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5">
           <div class="flex flex-wrap items-center gap-2">
@@ -693,6 +730,16 @@ async function save() {
       <div v-if="section === 'other'" class="mt-5">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Другое</div>
         <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+          <div class="px-4 py-3.5">
+            <div class="text-[13px] font-medium text-white/90">Перенос профилей</div>
+            <p class="mt-0.5 text-[11px] text-white/45">Экспорт не включает URL подписок и ключи. Перед обновлением профиль автоматически сохраняется в backups.</p>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button class="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/75 hover:bg-white/[0.06]" @click="exportProfiles">Экспортировать JSON</button>
+              <button class="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/75 hover:bg-white/[0.06]" @click="profileFile?.click()">Импортировать JSON</button>
+              <input ref="profileFile" type="file" accept="application/json,.json" class="hidden" @change="importProfiles" />
+            </div>
+            <p v-if="profileTransferStatus" class="mt-2 text-[10.5px] text-white/50">{{ profileTransferStatus }}</p>
+          </div>
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
               <div class="text-[13px] font-medium text-white/90">Бета-версии (Pre-release)</div>
