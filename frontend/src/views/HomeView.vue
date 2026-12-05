@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { motion } from 'motion-v'
 import LightRays from '../components/LightRays.vue'
+import ProviderCard from '../components/ProviderCard.vue'
 import { useCore } from '../stores/core'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
 import type { IPInfo, SpeedResult } from '../../bindings/github.com/nsvl/kary/models'
@@ -525,6 +526,8 @@ function formatStack(n: any): string {
             </button>
           </div>
         </div>
+
+        <ProviderCard v-if="store.activeProfile" :profile="store.activeProfile" compact class="mb-2" />
 
         <div
           v-if="actionMsg"

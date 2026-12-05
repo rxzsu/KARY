@@ -17,6 +17,7 @@ type SubMeta struct {
 	WebPage        string `json:"webPage"`
 	SupportURL     string `json:"supportUrl"`
 	Announce       string `json:"announce"`
+	Description    string `json:"description"`
 }
 
 // ParseHeaders extracts subscription metadata (Marzban, Remnawave, 3x-ui style).
@@ -25,10 +26,14 @@ func ParseHeaders(h http.Header) SubMeta {
 		return SubMeta{}
 	}
 	meta := SubMeta{
-		Title:      decodeHeaderTitle(headerValue(h, "profile-title")),
-		WebPage:    headerValue(h, "profile-web-page-url"),
-		SupportURL: headerValue(h, "support-url"),
-		Announce:   headerValue(h, "announce"),
+		Title:       decodeHeaderTitle(headerValue(h, "profile-title")),
+		WebPage:     headerValue(h, "profile-web-page-url"),
+		SupportURL:  headerValue(h, "support-url"),
+		Announce:    headerValue(h, "announce"),
+		Description: decodeHeaderTitle(headerValue(h, "profile-description")),
+	}
+	if meta.Description == "" {
+		meta.Description = decodeHeaderTitle(meta.Announce)
 	}
 	if v := headerValue(h, "profile-update-interval"); v != "" {
 		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {

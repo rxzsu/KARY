@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ImportDialog from '../components/ImportDialog.vue'
+import ProviderCard from '../components/ProviderCard.vue'
 import StyledSelect from '../components/StyledSelect.vue'
 import { useCore } from '../stores/core'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
@@ -11,7 +12,6 @@ const showImport = ref(false)
 const query = ref('')
 const showHidden = ref(false)
 const hiddenNodes = ref<Record<string, string[]>>(loadHiddenNodes())
-const providerLogoFailed = ref(false)
 
 function loadHiddenNodes(): Record<string, string[]> {
   try {
@@ -48,27 +48,6 @@ function toggleNodeHidden(tag: string) {
 
 watch(() => store.activeProfile?.id, () => {
   showHidden.value = false
-  providerLogoFailed.value = false
-})
-
-function safeHttpUrl(raw?: string): URL | null {
-  if (!raw) return null
-  try {
-    const url = new URL(raw)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
-  } catch {
-    return null
-  }
-}
-const providerPage = computed(() => safeHttpUrl(store.activeProfile?.webPage))
-const providerHost = computed(() => {
-  const url = providerPage.value ?? safeHttpUrl(store.activeProfile?.subUrl)
-  return url?.host ?? ''
-})
-const supportLink = computed(() => safeHttpUrl(store.activeProfile?.supportUrl)?.href ?? '')
-const providerFavicon = computed(() => {
-  if (!providerPage.value || providerLogoFailed.value || !store.activeProfile?.webPage) return ''
-  return new URL('/favicon.ico', providerPage.value.origin).href
 })
 async function renameActiveProfile() {
   const p = store.activeProfile
@@ -237,32 +216,7 @@ function formatStack(n: any): string {
         </button>
       </div>
 
-      <div v-if="store.activeProfile" class="mt-4 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3.5">
-        <img
-          v-if="providerFavicon"
-          :src="providerFavicon"
-          alt=""
-          referrerpolicy="no-referrer"
-          class="h-10 w-10 shrink-0 rounded-xl border border-white/10 bg-black/30 object-contain p-1.5"
-          @error="providerLogoFailed = true"
-        />
-        <div v-else class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/30 text-sm font-semibold text-white/70">
-          {{ (store.activeProfile.name || 'P').slice(0, 1).toUpperCase() }}
-        </div>
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span class="text-[12px] font-medium text-white/90">{{ store.activeProfile.name }}</span>
-            <a v-if="providerPage" :href="providerPage.href" target="_blank" rel="noreferrer" class="truncate text-[10.5px] text-white/40 hover:text-white/70">{{ providerHost }}</a>
-            <span v-else-if="providerHost" class="truncate text-[10.5px] text-white/40">{{ providerHost }}</span>
-          </div>
-          <p class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-white/50">
-            {{ store.activeProfile.description || (providerHost ? 'Подписка и серверы этого провайдера.' : 'Информация о провайдере не передана в подписке.') }}
-          </p>
-          <a v-if="supportLink" :href="supportLink" target="_blank" rel="noreferrer" class="mt-1 inline-block text-[10.5px] text-brand/80 hover:text-brand">
-            Поддержка провайдера
-          </a>
-        </div>
-      </div>
+      <ProviderCard v-if="store.activeProfile" :profile="store.activeProfile" class="mt-4" />
 
       <div class="mt-4 flex items-center gap-2">
         <div class="relative flex-1">

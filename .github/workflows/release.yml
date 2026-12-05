@@ -56,7 +56,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path cmd/installer/payload | Out-Null
-          7z a -txz -mx=3 -mmt=on cmd/installer/payload/kary.exe.xz bin/kary.exe
+          7z a -txz -mx=5 -mmt=on cmd/installer/payload/kary.exe.xz bin/kary.exe
 
       - name: Build KARY-Setup.exe
         shell: pwsh
