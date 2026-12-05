@@ -57,6 +57,21 @@ func (s *InstallerService) Close() {
 	}
 }
 
+func cleanupInstallerCopy() {
+	path, err := os.Executable()
+	if err != nil {
+		return
+	}
+	go func() {
+		for i := 0; i < 20; i++ {
+			if err := os.Remove(path); err == nil || os.IsNotExist(err) {
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+	}()
+}
+
 func (s *InstallerService) BrowseDir(current string) string {
 	ps := `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Выберите папку установки KARY';`
 	if current != "" {
@@ -120,6 +135,7 @@ func (s *InstallerService) Install(dir string, desktopShortcut bool, waitPID int
 	}
 
 	s.emitProgress(100, "Готово")
+	cleanupInstallerCopy()
 	return nil
 }
 

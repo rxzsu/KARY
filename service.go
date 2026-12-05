@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -825,11 +824,17 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	}
 	s.mgr.Emit("core:update-progress", updateProgress(0, total))
 
-	tmpPath := filepath.Join(os.TempDir(), "KARY-Setup-Update.exe")
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	f, err := os.CreateTemp(os.TempDir(), "KARY-Setup-Update-*.exe")
 	if err != nil {
 		return err
 	}
+	tmpPath := f.Name()
+	keepInstaller := false
+	defer func() {
+		if !keepInstaller {
+			_ = os.Remove(tmpPath)
+		}
+	}()
 	hasher := sha256.New()
 	writer := &updateProgressWriter{
 		dst:   io.MultiWriter(f, hasher),
@@ -841,30 +846,27 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	}
 	if _, err := io.Copy(writer, io.LimitReader(resp.Body, (512<<20)+1)); err != nil {
 		_ = f.Close()
-		_ = os.Remove(tmpPath)
 		return err
 	}
 	if err := f.Close(); err != nil {
-		_ = os.Remove(tmpPath)
 		return err
 	}
 	if writer.loaded > 512<<20 {
-		_ = os.Remove(tmpPath)
 		return fmt.Errorf("установщик превышает лимит 512 МБ")
 	}
 	s.mgr.Emit("core:update-progress", updateProgress(writer.loaded, total))
 
 	got := hex.EncodeToString(hasher.Sum(nil))
 	if !strings.EqualFold(got, expected) {
-		_ = os.Remove(tmpPath)
 		return fmt.Errorf("SHA256 обновления не совпал")
 	}
 
 	installer := exec.Command(tmpPath, "--wait-pid", strconv.Itoa(os.Getpid()))
 	core.HideWindow(installer)
 	if err := installer.Start(); err != nil {
-		return err
+		return fmt.Errorf("не удалось запустить установщик обновления: %w", err)
 	}
+	keepInstaller = true // the installer owns this unique temp file and removes it after use
 	s.QuitApp()
 	return nil
 }
