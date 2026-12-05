@@ -862,7 +862,8 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 	}
 
 	installer := exec.Command(tmpPath, "--wait-pid", strconv.Itoa(os.Getpid()))
-	core.HideWindow(installer)
+	// This is a GUI executable. Do not apply CREATE_NO_WINDOW: it can prevent
+	// Windows from creating the installer window when launched from the client.
 	if err := installer.Start(); err != nil {
 		return fmt.Errorf("не удалось запустить установщик обновления: %w", err)
 	}
