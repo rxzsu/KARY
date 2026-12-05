@@ -310,7 +310,7 @@ func (s *CoreService) ImportSubscription(link, name, ageKey string) (core.Profil
 		UpdateInterval: meta.UpdateInterval,
 		WebPage:        meta.WebPage,
 		SupportURL:     meta.SupportURL,
-		Description:    meta.Announce,
+		Description:    meta.Description,
 		Rules:          rules,
 		AgeKey:         ageKey,
 	}
@@ -362,7 +362,7 @@ func (s *CoreService) refreshProfile(id, ageKey string) (core.Profile, error) {
 	target.UpdateInterval = meta.UpdateInterval
 	target.WebPage = meta.WebPage
 	target.SupportURL = meta.SupportURL
-	target.Description = meta.Announce
+	target.Description = meta.Description
 	target.Rules = rules
 	if ageKey != "" {
 		target.AgeKey = ageKey
