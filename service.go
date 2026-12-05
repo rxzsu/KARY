@@ -722,7 +722,7 @@ func (s *CoreService) CheckUpdate() (UpdateInfo, error) {
 	}
 
 	latest := strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v")
-	if latest == "" || !isNewerVersion(latest, AppVersion) {
+	if latest == "" || !isNewerVersion(latest, AppVersion, beta) {
 		return UpdateInfo{Available: false, Version: AppVersion}, nil
 	}
 
@@ -765,37 +765,56 @@ func isValidSHA256(digest string) bool {
 	return true
 }
 
-// isNewerVersion compares versions like "2026.12.03" and "2026.12.03-beta.8".
-func isNewerVersion(latest, current string) bool {
-	if latest == current {
+// isNewerVersion compares date-based releases and beta sequence numbers.
+// Stable releases of the same date supersede beta releases; beta candidates
+// are only accepted when the user has enabled the beta channel.
+func isNewerVersion(latest, current string, allowPrerelease bool) bool {
+	type version struct {
+		date   time.Time
+		beta   bool
+		number int
+	}
+	parse := func(raw string) (version, bool) {
+		v := strings.TrimPrefix(strings.TrimSpace(raw), "v")
+		parts := strings.SplitN(v, "-beta.", 2)
+		date, err := time.Parse("2006.01.02", parts[0])
+		if err != nil {
+			return version{}, false
+		}
+		parsed := version{date: date}
+		if len(parts) == 2 {
+			if parts[1] == "" || strings.Contains(parts[1], "-") {
+				return version{}, false
+			}
+			n, err := strconv.Atoi(parts[1])
+			if err != nil || n < 1 {
+				return version{}, false
+			}
+			parsed.beta, parsed.number = true, n
+		}
+		return parsed, true
+	}
+	l, ok := parse(latest)
+	if !ok || (l.beta && !allowPrerelease) {
 		return false
 	}
-	parse := func(v string) (datePart string, isBeta bool, betaNum int) {
-		v = strings.TrimPrefix(strings.TrimSpace(v), "v")
-		if idx := strings.Index(v, "-beta."); idx != -1 {
-			datePart = v[:idx]
-			isBeta = true
-			fmt.Sscanf(v[idx+6:], "%d", &betaNum)
-			return
-		}
-		if idx := strings.Index(v, "-"); idx != -1 {
-			datePart = v[:idx]
-			isBeta = true
-			return
-		}
-		return v, false, 0
+	c, ok := parse(current)
+	if !ok {
+		return false
 	}
-	lDate, lBeta, lNum := parse(latest)
-	cDate, cBeta, cNum := parse(current)
-	if lDate != cDate {
-		return lDate > cDate
+	if l.date.After(c.date) {
+		return true
 	}
-	if lBeta && cBeta {
-		return lNum > cNum
+	if l.date.Before(c.date) {
+		return false
 	}
-	// If same date: beta.N is newer than base date only if user explicitly switched to beta,
-	// while base date without beta is considered older than beta.N.
-	return lBeta && !cBeta
+	if l.beta && c.beta {
+		return l.number > c.number
+	}
+	if !l.beta && c.beta {
+		return true
+	}
+	return l.beta && !c.beta
 }
 
 // UpdateProgress reports installer download progress to the UI.

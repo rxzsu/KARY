@@ -54,6 +54,7 @@ export const useCore = defineStore('core', () => {
   const traffic = ref<Traffic>({ up: 0, down: 0 })
   const tab = ref<Tab>('home')
   const busy = ref(false)
+  const disconnecting = ref(false)
   const error = ref('')
   const info = ref<Record<string, string | undefined>>({})
   const configStale = ref(false)
@@ -118,6 +119,7 @@ export const useCore = defineStore('core', () => {
 
   async function toggle() {
     busy.value = true
+    disconnecting.value = state.value.running
     error.value = ''
     try {
       if (state.value.running) {
@@ -134,6 +136,7 @@ export const useCore = defineStore('core', () => {
     } finally {
       busy.value = false
       state.value = await CoreService.GetState()
+      disconnecting.value = false
     }
   }
 
@@ -236,6 +239,7 @@ export const useCore = defineStore('core', () => {
     traffic,
     tab,
     busy,
+    disconnecting,
     error,
     info,
     configStale,

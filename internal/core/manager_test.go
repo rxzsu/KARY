@@ -628,7 +628,7 @@ func TestKillSwitchOnUnexpectedExit(t *testing.T) {
 	if !blocked {
 		t.Fatalf("kill switch did not set a dead proxy: %+v", calls)
 	}
-	if !strings.Contains(m.State().LastError, "kill switch") {
+	if !strings.Contains(m.State().LastError, "системного прокси") {
 		t.Fatalf("last error = %q", m.State().LastError)
 	}
 }

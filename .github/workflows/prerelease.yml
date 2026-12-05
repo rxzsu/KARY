@@ -66,6 +66,12 @@ jobs:
       - name: Build KARY
         run: wails3 build
 
+      - name: Test Go packages
+        run: go test ./...
+
+      - name: Vet Go packages
+        run: go vet ./...
+
       - name: Compress payload (XZ)
         shell: pwsh
         run: |

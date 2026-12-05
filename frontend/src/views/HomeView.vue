@@ -354,6 +354,13 @@ function formatStack(n: any): string {
                 : 'bg-white/[0.02] shadow-[0_0_70px_rgba(255,255,255,0.06)] ring-1 ring-white/[0.07]'
             "
           >
+            <Transition name="connect-ring">
+              <div
+                v-if="store.connecting || store.disconnecting"
+                class="connecting-orbit pointer-events-none absolute inset-[-8px] rounded-full"
+                aria-hidden="true"
+              />
+            </Transition>
             <button
               class="group relative flex h-44 w-44 flex-col items-center justify-center rounded-full border bg-gradient-to-b transition-all duration-300 active:scale-[0.96] disabled:opacity-50"
               :class="
