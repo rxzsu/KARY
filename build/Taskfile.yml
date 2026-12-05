@@ -86,7 +86,6 @@ tasks:
       - dist/**/*
       - '{{if and (eq .SERVER_MODE "true") (ne .DEV "true")}}node_modules/.cache/kary-server-assets{{else}}node_modules/.cache/kary-desktop-assets{{end}}'
     deps:
-      - task: install:frontend:deps
       - task: generate:bindings
         vars:
           BUILD_FLAGS:
@@ -94,6 +93,9 @@ tasks:
           OBFUSCATED:
             ref: .OBFUSCATED
     cmds:
+      # Go's module tidy scans the repository tree. Keep it ahead of Bun/npm
+      # installing node_modules so the two tasks cannot race over that tree.
+      - task: install:frontend:deps
       - task: frontend:run
         vars:
           SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
