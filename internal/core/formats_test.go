@@ -153,6 +153,43 @@ func TestParseResponseDetectsFormat(t *testing.T) {
 	}
 }
 
+func TestParseResponseReadsHappMetadataFromBody(t *testing.T) {
+	announcement := "Трафик обнуляется 1-го числа. Для мобильного интернета сервера ниже основных."
+	body := "#profile-title: GrulVPN\n" +
+		"#announce: base64:" + b64(announcement) + "\n" +
+		"#support-url: https://t.me/grulvpn\n" +
+		"#profile-web-page-url: https://grulink.de/\n" +
+		"#subscription-userinfo: upload=10; download=20; total=1000; expire=1800000000\n" +
+		sampleLinks
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "plain links", body: body},
+		{name: "base64 links", body: b64(body)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes, _, meta, err := ParseResponse([]byte(tc.body), nil, "")
+			if err != nil {
+				t.Fatalf("parse response: %v", err)
+			}
+			if len(nodes) != 4 {
+				t.Fatalf("nodes = %d, want 4", len(nodes))
+			}
+			if meta.Title != "GrulVPN" || meta.Description != announcement {
+				t.Errorf("title/description = %q / %q", meta.Title, meta.Description)
+			}
+			if meta.SupportURL != "https://t.me/grulvpn" || meta.WebPage != "https://grulink.de/" {
+				t.Errorf("support/webpage = %q / %q", meta.SupportURL, meta.WebPage)
+			}
+			if meta.Used != 30 || meta.Total != 1000 || meta.Expire != 1800000000 {
+				t.Errorf("traffic metadata = %+v", meta)
+			}
+		})
+	}
+}
+
 func b64(s string) string {
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 	var out []byte

@@ -23,6 +23,7 @@ func ParseResponse(body []byte, h http.Header, ageKey string) ([]Node, []RouteRu
 		}
 		body = plain
 	}
+	meta = mergeSubMeta(meta, parseBodyMeta(body))
 
 	trimmed := bytes.TrimSpace(body)
 	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
@@ -37,6 +38,81 @@ func ParseResponse(body []byte, h http.Header, ageKey string) ([]Node, []RouteRu
 	}
 	nodes, err := ParseSubscription(body)
 	return nodes, nil, meta, err
+}
+
+func mergeSubMeta(primary, fallback SubMeta) SubMeta {
+	if primary.Title == "" {
+		primary.Title = fallback.Title
+	}
+	if primary.Used == 0 {
+		primary.Used = fallback.Used
+	}
+	if primary.Total == 0 {
+		primary.Total = fallback.Total
+	}
+	if primary.Expire == 0 {
+		primary.Expire = fallback.Expire
+	}
+	if primary.UpdateInterval == 0 {
+		primary.UpdateInterval = fallback.UpdateInterval
+	}
+	if primary.WebPage == "" {
+		primary.WebPage = fallback.WebPage
+	}
+	if primary.SupportURL == "" {
+		primary.SupportURL = fallback.SupportURL
+	}
+	if primary.Announce == "" {
+		primary.Announce = fallback.Announce
+	}
+	if primary.Description == "" {
+		primary.Description = fallback.Description
+	}
+	if primary.Description == "" {
+		primary.Description = primary.Announce
+	}
+	return primary
+}
+
+func parseBodyMeta(body []byte) SubMeta {
+	text := string(body)
+	if decoded, ok := decodeBase64Text(text); ok && looksLikeLinks(decoded) {
+		text = decoded
+	}
+
+	var meta SubMeta
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(strings.TrimSpace(strings.TrimPrefix(line, "#")), ":")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "profile-title":
+			meta.Title = decodeHeaderTitle(value)
+		case "profile-description":
+			meta.Description = decodeHeaderTitle(value)
+		case "announce":
+			meta.Announce = decodeHeaderTitle(value)
+		case "profile-web-page-url":
+			meta.WebPage = value
+		case "support-url":
+			meta.SupportURL = value
+		case "profile-update-interval":
+			meta.UpdateInterval, _ = strconv.Atoi(value)
+		case "subscription-userinfo":
+			up, down, total, expire := parseUserinfo(value)
+			meta.Used, meta.Total, meta.Expire = up+down, total, expire
+		}
+	}
+	if meta.Description == "" {
+		meta.Description = meta.Announce
+	}
+	return meta
 }
 
 // ParseSubscription accepts a raw subscription body (plain list of links or base64)
