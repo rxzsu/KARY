@@ -390,6 +390,21 @@ function formatStack(n: any): string {
               </span>
             </button>
           </div>
+          <p
+            v-if="store.running && (store.serverSwitching || store.state.networkStatus !== 'unknown')"
+            class="mt-3 text-[11px] transition-colors duration-300"
+            :class="store.state.networkStatus === 'offline' ? 'text-amber-200/80' : 'text-white/45'"
+          >
+            {{
+              store.serverSwitching
+                ? 'Сервер сменился · переподключаемся…'
+                : store.state.networkStatus === 'online'
+                ? 'Связь с VPN-сервером есть'
+                : store.state.networkStatus === 'offline'
+                  ? 'Нет связи с VPN-сервером · повторяем проверку'
+                  : 'Проверяем связь с VPN-сервером…'
+            }}
+          </p>
         </div>
 
         <!-- Метрики -->

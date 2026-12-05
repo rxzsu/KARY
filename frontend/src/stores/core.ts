@@ -21,6 +21,7 @@ export const useCore = defineStore('core', () => {
   const state = ref<State>({
     running: false,
     starting: false,
+    networkStatus: 'unknown',
     activeNode: '',
     activeProfile: '',
     startedAt: 0,
@@ -55,11 +56,24 @@ export const useCore = defineStore('core', () => {
   const tab = ref<Tab>('home')
   const busy = ref(false)
   const disconnecting = ref(false)
+  const serverSwitching = ref(false)
   const error = ref('')
   const info = ref<Record<string, string | undefined>>({})
   const configStale = ref(false)
   const welcome = ref(false)
   const favorites = ref<string[]>(loadFavorites())
+  let serverSwitchStartedAt = 0
+  let serverSwitchTimer: ReturnType<typeof setTimeout> | undefined
+
+  function finishServerSwitchWhenSettled(status: string) {
+    if (!serverSwitching.value || (status !== 'online' && status !== 'offline')) return
+    const remaining = Math.max(0, 900 - (Date.now() - serverSwitchStartedAt))
+    if (serverSwitchTimer) clearTimeout(serverSwitchTimer)
+    serverSwitchTimer = setTimeout(() => {
+      serverSwitching.value = false
+      serverSwitchTimer = undefined
+    }, remaining)
+  }
 
   function loadFavorites(): string[] {
     try { return JSON.parse(localStorage.getItem('kary.nodeFavorites') || '[]') } catch { return [] }
@@ -91,6 +105,7 @@ export const useCore = defineStore('core', () => {
     Events.On('core:state', (e) => {
       state.value = e.data as State
       if (state.value.lastError) error.value = state.value.lastError
+      finishServerSwitchWhenSettled(state.value.networkStatus)
     })
     Events.On('core:traffic', (e) => {
       traffic.value = e.data as Traffic
@@ -167,10 +182,26 @@ export const useCore = defineStore('core', () => {
   }
 
   async function selectNode(tag: string) {
+    const isLiveSwitch = state.value.running && state.value.activeNode !== tag
     try {
       await CoreService.SelectNode(tag)
+      if (isLiveSwitch) {
+        serverSwitchStartedAt = Date.now()
+        serverSwitching.value = true
+        if (serverSwitchTimer) clearTimeout(serverSwitchTimer)
+        serverSwitchTimer = setTimeout(() => {
+          serverSwitching.value = false
+          serverSwitchTimer = undefined
+        }, 30_000)
+      }
       state.value = await CoreService.GetState()
+      if (isLiveSwitch) finishServerSwitchWhenSettled(state.value.networkStatus)
     } catch (e: any) {
+      if (isLiveSwitch) {
+        serverSwitching.value = false
+        if (serverSwitchTimer) clearTimeout(serverSwitchTimer)
+        serverSwitchTimer = undefined
+      }
       error.value = String(e?.message ?? e)
     }
   }
@@ -240,6 +271,7 @@ export const useCore = defineStore('core', () => {
     tab,
     busy,
     disconnecting,
+    serverSwitching,
     error,
     info,
     configStale,

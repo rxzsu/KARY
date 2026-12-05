@@ -75,6 +75,7 @@ type Settings struct {
 type State struct {
 	Running       bool   `json:"running"`
 	Starting      bool   `json:"starting"`
+	NetworkStatus string `json:"networkStatus"` // unknown, checking, online or offline for the active VPN node
 	ActiveNode    string `json:"activeNode"`
 	ActiveProfile string `json:"activeProfile"`
 	StartedAt     int64  `json:"startedAt"`

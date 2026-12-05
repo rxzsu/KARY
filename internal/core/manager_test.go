@@ -2,6 +2,8 @@ package core
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,9 +13,87 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestConnectionHealthLoopRetriesAndRecovers(t *testing.T) {
+	var reachable atomic.Bool
+	reachable.Store(true)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/proxies/node-a/delay") {
+			http.NotFound(w, r)
+			return
+		}
+		if !reachable.Load() {
+			http.Error(w, "unreachable", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]int{"delay": 42})
+	}))
+	defer server.Close()
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(parsed.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	states := make(chan State, 8)
+	m := NewManager(NewStore(t.TempDir()), "", func(name string, data any) {
+		if name == "core:state" {
+			states <- data.(State)
+		}
+	})
+	clash := NewClash(port, "")
+	m.mu.Lock()
+	m.state.Running = true
+	m.state.ActiveNode = "node-a"
+	m.state.NetworkStatus = "checking"
+	m.clash = clash
+	m.mu.Unlock()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		m.connectionHealthLoop(ctx, clash)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+
+	waitForStatus := func(want string) {
+		t.Helper()
+		timer := time.NewTimer(2 * time.Second)
+		defer timer.Stop()
+		for {
+			select {
+			case state := <-states:
+				if state.NetworkStatus == want {
+					return
+				}
+			case <-timer.C:
+				t.Fatalf("timed out waiting for network status %q; current=%q", want, m.State().NetworkStatus)
+			}
+		}
+	}
+
+	waitForStatus("online")
+	reachable.Store(false)
+	m.healthChecks <- struct{}{}
+	waitForStatus("checking")
+	m.healthChecks <- struct{}{}
+	waitForStatus("offline")
+	reachable.Store(true)
+	m.healthChecks <- struct{}{}
+	waitForStatus("online")
+}
 
 func freePort(t *testing.T, from int) int {
 	t.Helper()

@@ -49,10 +49,11 @@ func BuildConfigWithSettings(nodes []Node, rules []RouteRule, set Settings, tunM
 	}
 
 	selector := map[string]any{
-		"type":      "selector",
-		"tag":       "proxy",
-		"outbounds": tags,
-		"default":   activeTag,
+		"type":                        "selector",
+		"tag":                         "proxy",
+		"outbounds":                   tags,
+		"default":                     activeTag,
+		"interrupt_exist_connections": true,
 	}
 	outbounds = append(outbounds,
 		selector,
