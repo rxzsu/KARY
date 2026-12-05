@@ -154,6 +154,10 @@
             <input id="shortcut" type="checkbox" checked />
             <span>Создать ярлык на рабочем столе</span>
           </label>
+          <label class="check">
+            <input id="launch-after-install" type="checkbox" checked />
+            <span>Открыть KARY после установки</span>
+          </label>
         </div>
 
         <div id="step-progress" class="card hidden" style="text-align:center; padding:22px 18px;">
@@ -226,6 +230,7 @@
         return;
       }
       const shortcut = document.getElementById('shortcut').checked;
+      const launchAfterInstall = document.getElementById('launch-after-install').checked;
       btn.disabled = true;
       btn.textContent = 'Установка…';
       document.getElementById('step-setup').classList.add('hidden');
@@ -245,7 +250,11 @@
         document.getElementById('title').textContent = 'Готово';
         document.getElementById('sub').textContent = 'KARY успешно установлен';
         btn.disabled = false;
-        btn.textContent = 'Запустить KARY';
+        btn.textContent = launchAfterInstall ? 'Запускаем KARY…' : 'Запустить KARY';
+        if (launchAfterInstall) {
+          btn.disabled = true;
+          setTimeout(() => fetch('/api/launch', { method: 'POST', body: JSON.stringify({ dir }) }), 350);
+        }
       } catch (e) {
         document.getElementById('step-progress').classList.add('hidden');
         document.getElementById('step-setup').classList.remove('hidden');
