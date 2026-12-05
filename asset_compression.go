@@ -48,7 +48,7 @@ func compressedAssetMiddleware(assets fs.FS) application.Middleware {
 				return
 			}
 
-			contentType := mime.TypeByExtension(path.Ext(assetPath))
+			contentType := compressedAssetContentType(assetPath)
 			if contentType == "" {
 				contentType = "application/octet-stream"
 			}
@@ -66,6 +66,15 @@ func compressedAssetMiddleware(assets fs.FS) application.Middleware {
 			}
 		})
 	}
+}
+
+// Go's MIME database can resolve JavaScript to different registered media
+// types on Windows and Unix. Keep the served type stable across CI runners.
+func compressedAssetContentType(name string) string {
+	if strings.EqualFold(path.Ext(name), ".js") {
+		return "text/javascript; charset=utf-8"
+	}
+	return mime.TypeByExtension(path.Ext(name))
 }
 
 func compressibleAssetPath(name string) bool {

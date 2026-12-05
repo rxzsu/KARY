@@ -218,6 +218,18 @@ function formatStack(n: any): string {
 
       <ProviderCard v-if="store.activeProfile" :profile="store.activeProfile" class="mt-4" />
 
+      <Transition name="connect-ring">
+        <div
+          v-if="store.serverSwitching"
+          class="mt-3 flex items-center gap-2 rounded-xl border border-brand/25 bg-brand/10 px-3.5 py-2.5 text-[12px] text-lilac"
+          role="status"
+          aria-live="polite"
+        >
+          <span class="h-3.5 w-3.5 shrink-0 rounded-full border border-lilac/30 border-t-lilac animate-spin" />
+          Сервер сменился · переподключаемся…
+        </div>
+      </Transition>
+
       <div class="mt-4 flex items-center gap-2">
         <div class="relative flex-1">
           <svg

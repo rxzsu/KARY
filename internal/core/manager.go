@@ -31,23 +31,25 @@ type Manager struct {
 	profiles []Profile
 	state    State
 
-	clash    *Clash
-	cmd      *exec.Cmd
-	waitDone chan struct{}
-	cancel   context.CancelFunc
-	stopping bool
-	logs     []LogEntry
-	emit     func(name string, data any)
+	clash        *Clash
+	cmd          *exec.Cmd
+	waitDone     chan struct{}
+	cancel       context.CancelFunc
+	healthChecks chan struct{}
+	stopping     bool
+	logs         []LogEntry
+	emit         func(name string, data any)
 }
 
 func NewManager(store *Store, corePath string, emit func(string, any)) *Manager {
 	m := &Manager{
-		store:    store,
-		corePath: corePath,
-		settings: defaultSettings(),
-		emit:     emit,
+		store:        store,
+		corePath:     corePath,
+		settings:     defaultSettings(),
+		emit:         emit,
+		healthChecks: make(chan struct{}, 1),
 	}
-	m.state = State{CoreVersion: "1.14.7", MixedPort: m.settings.MixedPort}
+	m.state = State{CoreVersion: "1.14.7", MixedPort: m.settings.MixedPort, NetworkStatus: "unknown"}
 	return m
 }
 
@@ -76,6 +78,7 @@ func (m *Manager) Load() error {
 	// Settings describe what to apply on connect; state describes what is
 	// applied right now. The proxy is not applied until the core starts.
 	m.state.SystemProxy = false
+	m.state.NetworkStatus = "unknown"
 	if p := m.activeProfileLocked(); p != nil {
 		m.state.ActiveProfile = p.ID
 	}
@@ -423,6 +426,7 @@ func (m *Manager) Start() error {
 		return err
 	}
 	m.state.Starting = true
+	m.state.NetworkStatus = "checking"
 	m.state.LastError = ""
 	m.stopping = false
 	mixedPort := m.settings.MixedPort
@@ -458,11 +462,14 @@ func (m *Manager) Start() error {
 	}
 
 	done := make(chan struct{})
+	monitorCtx, monitorCancel := context.WithCancel(context.Background())
+	clashClient := NewClash(clashPort, secret)
 	m.mu.Lock()
 	m.cmd = cmd
 	m.waitDone = done
+	m.cancel = monitorCancel
 	m.stopping = false
-	m.clash = NewClash(clashPort, secret)
+	m.clash = clashClient
 	m.mu.Unlock()
 
 	go m.pump(stdout)
@@ -514,7 +521,8 @@ func (m *Manager) Start() error {
 		}
 	}
 
-	go m.trafficLoop()
+	go m.trafficLoop(monitorCtx, clashClient)
+	go m.connectionHealthLoop(monitorCtx, clashClient)
 	return nil
 }
 
@@ -524,6 +532,7 @@ func (m *Manager) Stop() error {
 	if m.cmd == nil {
 		m.state.Running = false
 		m.state.Starting = false
+		m.state.NetworkStatus = "unknown"
 		m.mu.Unlock()
 		m.emitState()
 		return nil
@@ -550,6 +559,7 @@ func (m *Manager) Stop() error {
 	m.state.Running = false
 	m.state.Starting = false
 	m.state.SystemProxy = false
+	m.state.NetworkStatus = "unknown"
 	m.state.StartedAt = 0
 	if m.cancel != nil {
 		m.cancel()
@@ -583,6 +593,9 @@ func (m *Manager) SelectNode(tag string) error {
 	m.mu.Lock()
 	m.settings.ActiveNode = tag
 	m.state.ActiveNode = tag
+	if running {
+		m.state.NetworkStatus = "checking"
+	}
 	set := m.settings
 	m.mu.Unlock()
 
@@ -595,6 +608,12 @@ func (m *Manager) SelectNode(tag string) error {
 		return fmt.Errorf("сохранить узел: %w", err)
 	}
 	m.emitState()
+	if running {
+		select {
+		case m.healthChecks <- struct{}{}:
+		default:
+		}
+	}
 	return nil
 }
 
@@ -734,6 +753,7 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 	m.state.Running = false
 	m.state.Starting = false
 	m.state.StartedAt = 0
+	m.state.NetworkStatus = "unknown"
 	if !stopping && wasActive {
 		m.state.LastError = "ядро завершилось неожиданно"
 	}
@@ -797,21 +817,9 @@ func (m *Manager) activateKillSwitch() bool {
 	return true
 }
 
-func (m *Manager) trafficLoop() {
-	m.mu.RLock()
-	clash := m.clash
-	m.mu.RUnlock()
-	if clash == nil {
-		return
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	m.mu.Lock()
-	m.cancel = cancel
-	m.mu.Unlock()
-
+func (m *Manager) trafficLoop(ctx context.Context, clash *Clash) {
 	ch, err := clash.Traffic(ctx)
 	if err != nil {
-		cancel()
 		return
 	}
 	for t := range ch {
@@ -819,7 +827,76 @@ func (m *Manager) trafficLoop() {
 			m.emit("core:traffic", t)
 		}
 	}
-	cancel()
+}
+
+const connectionCheckURL = "https://www.gstatic.com/generate_204"
+
+func (m *Manager) connectionHealthLoop(ctx context.Context, clash *Clash) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	failures := 0
+	lastTag := ""
+	check := func() {
+		m.mu.RLock()
+		running := m.state.Running && m.clash == clash
+		tag := m.state.ActiveNode
+		if tag == "" {
+			if profile := m.activeProfileLocked(); profile != nil && len(profile.Nodes) > 0 {
+				tag = profile.Nodes[0].Tag
+			}
+		}
+		m.mu.RUnlock()
+		if !running || tag == "" {
+			return
+		}
+		if tag != lastTag {
+			failures = 0
+			lastTag = tag
+		}
+
+		checkCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		_, err := clash.Delay(checkCtx, tag, connectionCheckURL, 4000)
+		cancel()
+		status := "online"
+		if err != nil {
+			failures++
+			status = "checking"
+			if failures >= 2 {
+				status = "offline"
+			}
+		} else {
+			failures = 0
+		}
+
+		m.mu.Lock()
+		if m.clash != clash || !m.state.Running || (m.state.ActiveNode != "" && m.state.ActiveNode != tag) {
+			m.mu.Unlock()
+			return
+		}
+		previous := m.state.NetworkStatus
+		m.state.NetworkStatus = status
+		m.mu.Unlock()
+		if status != previous {
+			m.emitState()
+			if status == "offline" {
+				m.AddLog("warn", "нет связи с выбранным VPN-сервером; проверка будет повторена автоматически")
+			} else if status == "online" && previous == "offline" {
+				m.AddLog("info", "связь с VPN-сервером восстановлена")
+			}
+		}
+	}
+
+	check()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			check()
+		case <-m.healthChecks:
+			check()
+		}
+	}
 }
 
 func (m *Manager) pump(r interface{ Read([]byte) (int, error) }) {
@@ -912,6 +989,7 @@ func (m *Manager) fail(err error) {
 	m.mu.Lock()
 	m.state.Starting = false
 	m.state.Running = false
+	m.state.NetworkStatus = "unknown"
 	m.state.LastError = err.Error()
 	m.mu.Unlock()
 	m.emitState()

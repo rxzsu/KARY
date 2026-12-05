@@ -364,6 +364,7 @@ export class Settings {
 export class State {
     "running": boolean;
     "starting": boolean;
+    "networkStatus": string;
     "activeNode": string;
     "activeProfile": string;
     "startedAt": number;
@@ -379,6 +380,9 @@ export class State {
         }
         if (!("starting" in $$source)) {
             this["starting"] = false;
+        }
+        if (!("networkStatus" in $$source)) {
+            this["networkStatus"] = "unknown";
         }
         if (!("activeNode" in $$source)) {
             this["activeNode"] = "";

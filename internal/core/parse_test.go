@@ -61,6 +61,24 @@ func TestBuildConfigIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
+	var decoded map[string]any
+	if err := json.Unmarshal(cfg, &decoded); err != nil {
+		t.Fatalf("decode config: %v", err)
+	}
+	selectorFound := false
+	for _, outbound := range decoded["outbounds"].([]any) {
+		group, ok := outbound.(map[string]any)
+		if ok && group["tag"] == "proxy" {
+			if group["interrupt_exist_connections"] != true {
+				t.Fatal("server switch should interrupt existing client connections")
+			}
+			selectorFound = true
+			break
+		}
+	}
+	if !selectorFound {
+		t.Fatal("proxy selector not found in config")
+	}
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
