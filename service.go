@@ -43,6 +43,8 @@ type CoreService struct {
 
 	noticeMu sync.Mutex
 	notices  map[string]time.Time
+
+	providerLogoCache sync.Map
 }
 
 var updateHTTPClient = func(s *CoreService) *http.Client { return s.proxyHTTPClient(60 * time.Second) }
