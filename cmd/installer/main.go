@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/ulikunitz/xz"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -74,7 +76,10 @@ func (s *InstallerService) BrowseDir(current string) string {
 	return picked
 }
 
-func (s *InstallerService) Install(dir string, desktopShortcut bool) error {
+var installPayload = func() ([]byte, error) { return payloadFS.ReadFile("payload/kary.exe.xz") }
+var replaceFile = os.Rename
+
+func (s *InstallerService) Install(dir string, desktopShortcut bool, waitPID int) error {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
 		dir = s.DefaultDir()
@@ -84,7 +89,7 @@ func (s *InstallerService) Install(dir string, desktopShortcut bool) error {
 	}
 
 	s.emitProgress(10, "Чтение архива…")
-	xzData, err := payloadFS.ReadFile("payload/kary.exe.xz")
+	xzData, err := installPayload()
 	if err != nil {
 		return err
 	}
@@ -93,26 +98,15 @@ func (s *InstallerService) Install(dir string, desktopShortcut bool) error {
 		return err
 	}
 
-	target := filepath.Join(dir, "kary.exe")
-	tmp := target + ".tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-	if err != nil {
-		return fmt.Errorf("не удалось записать файл: %w", err)
-	}
-
 	s.emitProgress(35, "Распаковка KARY…")
-	if _, err := io.Copy(out, xr); err != nil {
-		_ = out.Close()
-		_ = os.Remove(tmp)
+	s.emitProgress(75, "Установка…")
+	if waitPID > 0 {
+		s.emitProgress(80, "Ожидание завершения KARY…")
+	}
+	if err := installPayloadFile(dir, xr, waitPID); err != nil {
 		return err
 	}
-	_ = out.Close()
-
-	s.emitProgress(75, "Установка…")
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("закройте запущенный KARY и повторите: %w", err)
-	}
+	target := filepath.Join(dir, "kary.exe")
 
 	s.emitProgress(90, "Создание ярлыков…")
 	_ = createShortcut(target, "Programs", "KARY.lnk")
@@ -126,6 +120,83 @@ func (s *InstallerService) Install(dir string, desktopShortcut bool) error {
 	}
 
 	s.emitProgress(100, "Готово")
+	return nil
+}
+
+func waitForProcess(pid int, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		cmd := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/FO", "CSV", "/NH")
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		out, err := cmd.Output()
+		if err == nil && !strings.Contains(string(out), fmt.Sprintf("\"%d\"", pid)) {
+			return nil
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return fmt.Errorf("KARY не завершился за отведённое время; установка отменена")
+}
+
+var waitForProcessFn = waitForProcess
+
+func installPayloadFile(dir string, payload io.Reader, waitPID int) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	target := filepath.Join(dir, "kary.exe")
+	tmp := target + ".new"
+	backup := target + ".previous"
+	_ = os.Remove(tmp)
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(out, payload); err == nil {
+		err = out.Sync()
+	}
+	closeErr := out.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	fi, err := os.Stat(tmp)
+	if err != nil || fi.Size() == 0 {
+		_ = os.Remove(tmp)
+		return errors.New("распакованный файл KARY пуст или недоступен")
+	}
+	if waitPID > 0 {
+		if err := waitForProcessFn(waitPID, 30*time.Second); err != nil {
+			_ = os.Remove(tmp)
+			return err
+		}
+	}
+	_ = os.Remove(backup)
+	hadPrevious := false
+	if _, err := os.Stat(target); err == nil {
+		if err = replaceFile(target, backup); err != nil {
+			_ = os.Remove(tmp)
+			return err
+		}
+		hadPrevious = true
+	} else if !os.IsNotExist(err) {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err = replaceFile(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		if hadPrevious {
+			if restoreErr := replaceFile(backup, target); restoreErr != nil {
+				return fmt.Errorf("установка не удалась (%v); восстановление тоже не удалось: %w", err, restoreErr)
+			}
+		}
+		return fmt.Errorf("замена не удалась, предыдущая версия восстановлена: %w", err)
+	}
+	if hadPrevious {
+		_ = os.Remove(backup)
+	}
 	return nil
 }
 
@@ -163,6 +234,12 @@ func createShortcut(target, specialFolder, name string) error {
 }
 
 func main() {
+	waitPID := 0
+	for i := 1; i < len(os.Args)-1; i++ {
+		if os.Args[i] == "--wait-pid" {
+			waitPID, _ = strconv.Atoi(os.Args[i+1])
+		}
+	}
 	subFS, err := fs.Sub(uiFS, "frontend")
 	if err != nil {
 		log.Fatal(err)
@@ -184,9 +261,13 @@ func main() {
 		var req struct {
 			Dir      string `json:"dir"`
 			Shortcut bool   `json:"shortcut"`
+			WaitPID  int    `json:"waitPid"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if err := svc.Install(req.Dir, req.Shortcut); err != nil {
+		if req.WaitPID == 0 {
+			req.WaitPID = waitPID
+		}
+		if err := svc.Install(req.Dir, req.Shortcut, req.WaitPID); err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 			return
