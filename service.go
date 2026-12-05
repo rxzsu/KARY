@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -859,7 +860,7 @@ func (s *CoreService) ApplyUpdate(downloadURL string) error {
 		return fmt.Errorf("SHA256 обновления не совпал")
 	}
 
-	installer := exec.Command(tmpPath)
+	installer := exec.Command(tmpPath, "--wait-pid", strconv.Itoa(os.Getpid()))
 	core.HideWindow(installer)
 	if err := installer.Start(); err != nil {
 		return err
