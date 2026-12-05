@@ -739,7 +739,7 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 	}
 	if kill {
 		m.state.SystemProxy = false // updated only after the proxy change succeeds
-		m.state.LastError = "kill switch: ядро упало; блокировка настраивается"
+		m.state.LastError = "защита системного прокси: ядро упало; переключение выполняется"
 	} else {
 		m.state.SystemProxy = false
 	}
@@ -759,8 +759,8 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 
 	if !stopping {
 		if kill {
-			// Point the system proxy at a dead port so traffic fails closed
-			// instead of silently leaking when the core disappears.
+			// Point the system proxy at a dead port so applications using it fail closed
+			// instead of silently bypassing the core when it disappears.
 			m.activateKillSwitch()
 			if m.emit != nil {
 				m.emit("core:kill-switch", map[string]any{"active": true})
@@ -783,17 +783,17 @@ func (m *Manager) activateKillSwitch() bool {
 	m.mu.Lock()
 	if err != nil {
 		m.state.SystemProxy = false
-		m.state.LastError = "kill switch не установлен: " + err.Error()
+		m.state.LastError = "защита системного прокси не установлена: " + err.Error()
 	} else {
 		m.state.SystemProxy = true
-		m.state.LastError = "kill switch: блокировка через системный прокси активна"
+		m.state.LastError = "защита системного прокси активна; приложения с прямым доступом не блокируются"
 	}
 	m.mu.Unlock()
 	if err != nil {
-		m.addLog(LogEntry{Level: "error", Message: "kill switch не установлен: " + err.Error(), Time: time.Now().UnixMilli()})
+		m.addLog(LogEntry{Level: "error", Message: "защита системного прокси не установлена: " + err.Error(), Time: time.Now().UnixMilli()})
 		return false
 	}
-	m.addLog(LogEntry{Level: "error", Message: "kill switch: блокировка через системный прокси активна", Time: time.Now().UnixMilli()})
+	m.addLog(LogEntry{Level: "error", Message: "защита системного прокси активна; приложения с прямым доступом не блокируются", Time: time.Now().UnixMilli()})
 	return true
 }
 

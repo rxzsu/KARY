@@ -36,6 +36,39 @@ rules:
   - MATCH,Proxy
 `
 
+func TestIsNewerVersion(t *testing.T) {
+	tests := []struct {
+		name      string
+		latest    string
+		current   string
+		allowBeta bool
+		wantNewer bool
+	}{
+		{"later stable date", "2026.12.06", "2026.12.05", false, true},
+		{"earlier stable date", "2026.12.05", "2026.12.06", false, false},
+		{"same stable version", "2026.12.06", "2026.12.06", false, false},
+		{"stable supersedes same day beta", "2026.12.06", "2026.12.06-beta.43", false, true},
+		{"beta disabled on same day", "2026.12.06-beta.44", "2026.12.06", false, false},
+		{"beta enabled on same day", "2026.12.06-beta.44", "2026.12.06", true, true},
+		{"higher beta sequence", "2026.12.06-beta.44", "2026.12.06-beta.43", true, true},
+		{"lower beta sequence", "2026.12.06-beta.42", "2026.12.06-beta.43", true, false},
+		{"same beta sequence", "2026.12.06-beta.43", "2026.12.06-beta.43", true, false},
+		{"later beta date", "2026.12.06-beta.1", "2026.12.05-beta.99", true, true},
+		{"later beta date blocked when disabled", "2026.12.06-beta.1", "2026.12.05", false, false},
+		{"later stable supersedes beta", "2026.12.06", "2026.12.05-beta.99", false, true},
+		{"v prefix accepted", "v2026.12.06", "2026.12.05", false, true},
+		{"invalid date rejected", "2026.02.30", "2026.02.28", false, false},
+		{"malformed beta rejected", "2026.12.06-beta.nope", "2026.12.05", true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isNewerVersion(tt.latest, tt.current, tt.allowBeta); got != tt.wantNewer {
+				t.Fatalf("isNewerVersion(%q, %q, %t) = %t, want %t", tt.latest, tt.current, tt.allowBeta, got, tt.wantNewer)
+			}
+		})
+	}
+}
+
 func newTestService(t *testing.T) *CoreService {
 	t.Helper()
 	store := core.NewStore(t.TempDir())

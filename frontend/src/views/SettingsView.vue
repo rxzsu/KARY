@@ -497,8 +497,8 @@ async function save() {
 
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
-              <div class="text-[13px] font-medium text-white/90">Kill switch</div>
-              <div class="mt-0.5 text-[11.5px] text-white/45">при падении ядра блокировать трафик</div>
+              <div class="text-[13px] font-medium text-white/90">Защита системного прокси</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">При сбое ядра направляет системный прокси на недоступный адрес. Приложения, обходящие его, могут выйти в сеть напрямую.</div>
             </div>
             <button
               class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
