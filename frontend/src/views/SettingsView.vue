@@ -132,6 +132,18 @@ function onRuleDrop(to: number) {
 const ruleKind = ref('domain_suffix')
 const ruleValue = ref('')
 const ruleTarget = ref('direct')
+const processSuggestionsOpen = ref(false)
+const processSuggestions = computed(() => {
+  const query = ruleValue.value.trim().toLowerCase()
+  return processNames.value
+    .filter((name) => !query || name.toLowerCase().includes(query))
+    .slice(0, 8)
+})
+
+function chooseProcessSuggestion(name: string) {
+  ruleValue.value = name
+  processSuggestionsOpen.value = false
+}
 
 const dnsModeOptions = [
   { value: 'system', label: 'Системный' },
@@ -652,17 +664,37 @@ async function save() {
         <div class="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5">
           <div class="flex flex-wrap items-center gap-2">
             <StyledSelect v-model="ruleKind" :options="ruleKindOptions" class="min-w-[168px]" />
-            <input
-              v-model="ruleValue"
-              type="text"
-              :list="ruleKind === 'process_name' ? 'kary-processes' : undefined"
-              placeholder="example.com, 1.2.3.0/24, CN или youtube"
-              class="min-w-[140px] flex-1 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] text-white/90 outline-none transition focus:border-white/30 focus:bg-white/[0.05]"
-              @keyup.enter="addRule"
-            />
-            <datalist id="kary-processes">
-              <option v-for="name in processNames" :key="name" :value="name" />
-            </datalist>
+            <div class="relative min-w-[140px] flex-1">
+              <input
+                v-model="ruleValue"
+                type="text"
+                placeholder="example.com, 1.2.3.0/24, CN или youtube"
+                class="w-full rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-[12px] text-white/90 outline-none transition focus:border-white/30 focus:bg-white/[0.05]"
+                @focus="processSuggestionsOpen = ruleKind === 'process_name'"
+                @blur="processSuggestionsOpen = false"
+                @keyup.enter="addRule"
+                @keydown.esc="processSuggestionsOpen = false"
+              />
+              <Transition name="styled-select">
+                <div
+                  v-if="ruleKind === 'process_name' && processSuggestionsOpen && processSuggestions.length"
+                  class="absolute left-0 top-[calc(100%+6px)] z-50 max-h-56 min-w-full overflow-y-auto rounded-xl border border-white/[0.14] bg-[#141419] p-1 shadow-[0_16px_44px_rgba(0,0,0,0.75)]"
+                  role="listbox"
+                >
+                  <button
+                    v-for="name in processSuggestions"
+                    :key="name"
+                    type="button"
+                    class="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-white/70 transition-colors hover:bg-white/[0.08] hover:text-white"
+                    role="option"
+                    @mousedown.prevent
+                    @click="chooseProcessSuggestion(name)"
+                  >
+                    {{ name }}
+                  </button>
+                </div>
+              </Transition>
+            </div>
             <StyledSelect v-model="ruleTarget" :options="ruleTargetOptions" class="min-w-[132px]" />
             <button
               class="flex h-[31px] w-[31px] items-center justify-center rounded-xl bg-white text-[17px] font-medium leading-none text-[#050506] transition hover:bg-white/90 active:scale-95"

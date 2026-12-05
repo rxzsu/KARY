@@ -42,6 +42,7 @@ type Profile struct {
 	UpdateInterval int    `json:"updateInterval"`
 	WebPage        string `json:"webPage"`
 	SupportURL     string `json:"supportUrl"`
+	Description    string `json:"description,omitempty"`
 
 	// Rules come from Clash/mihomo profiles; empty for plain link subscriptions.
 	Rules []RouteRule `json:"rules,omitempty"`

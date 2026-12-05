@@ -125,6 +125,7 @@ export class Profile {
     "updateInterval": number;
     "webPage": string;
     "supportUrl": string;
+    "description"?: string;
 
     /**
      * Rules come from Clash/mihomo profiles; empty for plain link subscriptions.
@@ -180,13 +181,13 @@ export class Profile {
      */
     static createFrom($$source: any = {}): Profile {
         const $$createField4_0 = $$createType2;
-        const $$createField11_0 = $$createType4;
+        const $$createField12_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("nodes" in $$parsedSource) {
             $$parsedSource["nodes"] = $$createField4_0($$parsedSource["nodes"]);
         }
         if ("rules" in $$parsedSource) {
-            $$parsedSource["rules"] = $$createField11_0($$parsedSource["rules"]);
+            $$parsedSource["rules"] = $$createField12_0($$parsedSource["rules"]);
         }
         return new Profile($$parsedSource as Partial<Profile>);
     }
