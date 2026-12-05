@@ -12,6 +12,9 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    env:
+      WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -61,6 +64,22 @@ jobs:
           wails3 generate syso -arch amd64 -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out cmd/installer/installer_windows_amd64.syso
           go build -trimpath -ldflags="-w -s -H windowsgui" -o bin/KARY-Setup.exe ./cmd/installer
           Remove-Item cmd/installer/installer_windows_amd64.syso -ErrorAction SilentlyContinue
+
+      - name: Sign release binaries (when certificate is configured)
+        if: ${{ env.WINDOWS_CERTIFICATE_BASE64 != '' && env.WINDOWS_CERTIFICATE_PASSWORD != '' }}
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'kary-signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          if (-not $signtool) { throw 'signtool.exe not found' }
+          foreach ($file in @('bin/KARY-Setup.exe','bin/kary.exe')) {
+            & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD $file
+            if ($LASTEXITCODE -ne 0) { throw "Signing failed: $file" }
+            & $signtool verify /pa /v $file
+            if ($LASTEXITCODE -ne 0) { throw "Signature verification failed: $file" }
+          }
+          Remove-Item $pfx -Force
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3

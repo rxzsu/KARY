@@ -58,6 +58,17 @@ export const useCore = defineStore('core', () => {
   const info = ref<Record<string, string | undefined>>({})
   const configStale = ref(false)
   const welcome = ref(false)
+  const favorites = ref<string[]>(loadFavorites())
+
+  function loadFavorites(): string[] {
+    try { return JSON.parse(localStorage.getItem('kary.nodeFavorites') || '[]') } catch { return [] }
+  }
+  function toggleFavorite(tag: string) {
+    favorites.value = favorites.value.includes(tag)
+      ? favorites.value.filter((item) => item !== tag)
+      : [...favorites.value, tag]
+    localStorage.setItem('kary.nodeFavorites', JSON.stringify(favorites.value))
+  }
 
   const running = computed(() => state.value.running)
   const connecting = computed(() => state.value.starting)
@@ -119,6 +130,7 @@ export const useCore = defineStore('core', () => {
       }
     } catch (e: any) {
       error.value = String(e?.message ?? e)
+      state.value = { ...state.value, starting: false, lastError: error.value }
     } finally {
       busy.value = false
       state.value = await CoreService.GetState()
@@ -144,6 +156,7 @@ export const useCore = defineStore('core', () => {
       await CoreService.Connect()
     } catch (e: any) {
       error.value = String(e?.message ?? e)
+      state.value = { ...state.value, starting: false, lastError: error.value }
     } finally {
       busy.value = false
       state.value = await CoreService.GetState()
@@ -227,6 +240,8 @@ export const useCore = defineStore('core', () => {
     info,
     configStale,
     welcome,
+    favorites,
+    toggleFavorite,
     running,
     connecting,
     nodes,
