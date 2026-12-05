@@ -7,6 +7,7 @@ import { delayLabel, delayTone, fmtDate, trafficPercent, trafficSummary, typeBad
 const store = useCore()
 const showImport = ref(false)
 const query = ref('')
+const sortMode = ref<'default' | 'latency' | 'favorites'>('default')
 
 const limit = computed(() => {
   const p = store.activeProfile
@@ -27,10 +28,12 @@ const expire = computed(() => {
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
-  if (!q) return store.nodes
-  return store.nodes.filter(
+  const matching = !q ? [...store.nodes] : store.nodes.filter(
     (n) => n.name.toLowerCase().includes(q) || n.host.toLowerCase().includes(q) || n.type.includes(q),
   )
+  if (sortMode.value === 'latency') return matching.sort((a,b) => (a.delay < 0 ? 1e9 : a.delay) - (b.delay < 0 ? 1e9 : b.delay))
+  if (sortMode.value === 'favorites') return matching.sort((a,b) => Number(store.favorites.includes(b.tag))-Number(store.favorites.includes(a.tag)))
+  return matching
 })
 
 async function pick(tag: string) {
@@ -174,6 +177,9 @@ function formatStack(n: any): string {
             class="w-full rounded-lg border border-line bg-panel/60 py-2 pl-9 pr-3 text-[12.5px] text-white/90 outline-none placeholder:text-muted/40 focus:border-brand/50"
           />
         </div>
+        <select v-model="sortMode" aria-label="Сортировка серверов" class="rounded-lg border border-line bg-panel px-2 py-2 text-[12px] text-muted">
+          <option value="default">По списку</option><option value="latency">По задержке</option><option value="favorites">Избранное</option>
+        </select>
         <button
           v-if="store.activeProfile?.subUrl"
           class="rounded-lg border border-line px-3 py-2 text-[12px] text-muted transition-colors hover:border-brand/50 hover:text-white disabled:opacity-40"
@@ -201,8 +207,9 @@ function formatStack(n: any): string {
 
       <ul v-else class="mt-3 space-y-1.5">
         <li v-for="n in filtered" :key="n.tag">
+          <div class="flex items-center rounded-2xl border border-white/[0.07] bg-white/[0.03] pr-3">
           <button
-            class="group flex w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors"
+            class="group flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left transition-colors"
             :class="
               n.tag === store.state.activeNode
                 ? 'border-white/20 bg-white/[0.09]'
@@ -227,6 +234,8 @@ function formatStack(n: any): string {
               {{ delayLabel(n.delay) }}
             </span>
           </button>
+          <button class="px-2 py-2 text-lg" :class="store.favorites.includes(n.tag) ? 'text-amber-300' : 'text-white/30 hover:text-amber-200'" :aria-label="store.favorites.includes(n.tag) ? 'Убрать из избранного' : 'В избранное'" @click.stop="store.toggleFavorite(n.tag)">{{ store.favorites.includes(n.tag) ? '★' : '☆' }}</button>
+          </div>
         </li>
       </ul>
 

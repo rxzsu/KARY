@@ -338,6 +338,10 @@ function formatStack(n: any): string {
             Обновить
           </button>
         </div>
+        <div v-if="store.state.lastError || store.error" class="mt-3 flex items-start justify-between gap-3 rounded-2xl border border-rose-400/25 bg-rose-400/10 px-4 py-2.5">
+          <div class="min-w-0"><div class="text-[11px] font-semibold text-rose-200">{{ store.running ? 'Подключено с предупреждением' : 'Не удалось подключиться' }}</div><p class="mt-0.5 break-words text-[11px] text-rose-100/70">{{ store.state.lastError || store.error }}</p></div>
+          <button v-if="!store.running" class="shrink-0 rounded-full bg-rose-300/15 px-3 py-1 text-[11px] text-rose-100 hover:bg-rose-300/25" :disabled="store.busy" @click="store.toggle()">Повторить</button>
+        </div>
 
         <!-- Центральная кнопка подключения в стиле iOS -->
         <div class="flex flex-1 flex-col items-center justify-center py-6">
