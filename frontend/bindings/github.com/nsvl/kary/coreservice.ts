@@ -83,6 +83,15 @@ export function GetProfiles(): $CancellablePromise<core$0.Profile[]> {
     });
 }
 
+/**
+ * GetProviderLogo loads a provider's own favicon and returns it as a data URI.
+ * The subscription URL may contain a private key, so it is only used for a
+ * direct request to that provider and is never logged or sent to an icon proxy.
+ */
+export function GetProviderLogo(profileID: string): $CancellablePromise<string> {
+    return $Call.ByID(2467139352, profileID);
+}
+
 export function GetSettings(): $CancellablePromise<core$0.Settings> {
     return $Call.ByID(382042735).then(($result: any) => {
         return $$createType8($result);

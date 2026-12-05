@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { CoreService } from '../../bindings/github.com/nsvl/kary'
 import type { Profile } from '../../bindings/github.com/nsvl/kary/internal/core/models'
 import { fmtBytes, fmtDate, trafficPercent } from '../lib/format'
 
 const props = withDefaults(defineProps<{ profile: Profile; compact?: boolean }>(), { compact: false })
 const logoFailed = ref(false)
+const logoDataURI = ref('')
 
 function safeHttpUrl(raw?: string): URL | null {
   if (!raw) return null
@@ -20,11 +22,7 @@ function safeHttpUrl(raw?: string): URL | null {
 const website = computed(() => safeHttpUrl(props.profile.webPage))
 const subscription = computed(() => safeHttpUrl(props.profile.subUrl))
 const providerHost = computed(() => website.value?.host || subscription.value?.host || '')
-const logoURL = computed(() => {
-  if (logoFailed.value) return ''
-  const origin = website.value?.origin || subscription.value?.origin
-  return origin ? new URL('/favicon.ico', origin).href : ''
-})
+const logoURL = computed(() => logoFailed.value ? '' : logoDataURI.value)
 const supportURL = computed(() => safeHttpUrl(props.profile.supportUrl))
 const isTelegram = computed(() => {
   const host = supportURL.value?.hostname.toLowerCase()
@@ -34,7 +32,24 @@ const remaining = computed(() => Math.max(0, (props.profile.total || 0) - (props
 const quotaPercent = computed(() => trafficPercent(props.profile.used || 0, props.profile.total || 0))
 const expires = computed(() => fmtDate(props.profile.expire || 0))
 
-watch(() => [props.profile.id, props.profile.webPage, props.profile.subUrl], () => { logoFailed.value = false })
+let logoRequest = 0
+async function loadProviderLogo() {
+  const request = ++logoRequest
+  const profileID = props.profile.id
+  logoDataURI.value = ''
+  logoFailed.value = false
+  if (!profileID) return
+  try {
+    const dataURI = await CoreService.GetProviderLogo(profileID)
+    if (request !== logoRequest || profileID !== props.profile.id) return
+    logoDataURI.value = dataURI || ''
+    logoFailed.value = !dataURI
+  } catch {
+    if (request === logoRequest) logoFailed.value = true
+  }
+}
+
+watch(() => [props.profile.id, props.profile.webPage, props.profile.subUrl], () => { void loadProviderLogo() }, { immediate: true })
 </script>
 
 <template>
