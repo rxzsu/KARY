@@ -147,6 +147,104 @@ func TestUpdateSettingsSurfacesProxyError(t *testing.T) {
 	}
 }
 
+func TestRemoveActiveProfileUpdatesStateAndSignalsStaleConfig(t *testing.T) {
+	store := NewStore(t.TempDir())
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveProfiles([]Profile{{ID: "active", Name: "active", Nodes: nodes}, {ID: "next", Name: "next", Nodes: nodes}}); err != nil {
+		t.Fatal(err)
+	}
+	set := defaultSettings()
+	set.ActiveProfile = "active"
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	var staleEvents int
+	m := NewManager(store, "", func(name string, _ any) {
+		if name == "core:config-stale" {
+			staleEvents++
+		}
+	})
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.state.Running = true
+	m.mu.Unlock()
+	if err := m.RemoveProfile("active"); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.State().ActiveProfile; got != "next" {
+		t.Fatalf("state active profile = %q, want next", got)
+	}
+	if got := staleEvents; got != 1 {
+		t.Fatalf("stale events = %d, want 1", got)
+	}
+	saved, err := store.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.ActiveProfile != "next" {
+		t.Fatalf("persisted active profile = %q, want next", saved.ActiveProfile)
+	}
+}
+
+func TestSaveProfileRollsBackWhenProfileWriteFails(t *testing.T) {
+	store := NewStore(t.TempDir())
+	m := NewManager(store, "", nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	store.writeHook = func(name string, _ []byte) error {
+		if name == "profiles.json" {
+			return errors.New("disk full")
+		}
+		return nil
+	}
+	if err := m.SaveProfile(Profile{ID: "p", Name: "new"}); err == nil {
+		t.Fatal("expected persistence error")
+	}
+	if got := len(m.Profiles()); got != 0 {
+		t.Fatalf("in-memory profiles after rollback = %d, want 0", got)
+	}
+	if got := m.Settings().ActiveProfile; got != "" {
+		t.Fatalf("active profile after rollback = %q", got)
+	}
+}
+
+func TestSaveProfileRollsBackWhenSettingsWriteFails(t *testing.T) {
+	store := NewStore(t.TempDir())
+	m := NewManager(store, "", nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	store.writeHook = func(name string, _ []byte) error {
+		if name == "settings.json" {
+			return errors.New("disk full")
+		}
+		return nil
+	}
+	if err := m.SaveProfile(Profile{ID: "p", Name: "new"}); err == nil {
+		t.Fatal("expected persistence error")
+	}
+	if got := len(m.Profiles()); got != 0 {
+		t.Fatalf("in-memory profiles after rollback = %d, want 0", got)
+	}
+	if got := m.Settings().ActiveProfile; got != "" {
+		t.Fatalf("active profile after rollback = %q", got)
+	}
+	store.writeHook = nil
+	profiles, err := store.LoadProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(profiles) != 0 {
+		t.Fatalf("persisted profiles after rollback = %d, want 0", len(profiles))
+	}
+}
+
 func TestPingAllDoesNotRewriteProfiles(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"delay":42}`))
@@ -532,5 +630,31 @@ func TestKillSwitchOnUnexpectedExit(t *testing.T) {
 	}
 	if !strings.Contains(m.State().LastError, "kill switch") {
 		t.Fatalf("last error = %q", m.State().LastError)
+	}
+}
+
+func TestKillSwitchReportsProxyFailureAsInactive(t *testing.T) {
+	oldApply := applySystemProxy
+	defer func() { applySystemProxy = oldApply }()
+	blockErr := errors.New("registry unavailable")
+	applySystemProxy = func(host string, port int, enable bool) error {
+		if enable && port == 9 {
+			return blockErr
+		}
+		return nil
+	}
+	m := NewManager(NewStore(t.TempDir()), "", nil)
+	if m.activateKillSwitch() {
+		t.Fatal("kill switch reported active despite proxy error")
+	}
+	if m.State().SystemProxy {
+		t.Fatal("system proxy state claims blocking is active")
+	}
+	if !strings.Contains(m.State().LastError, "registry unavailable") {
+		t.Fatalf("last error = %q", m.State().LastError)
+	}
+	logs := m.Logs()
+	if len(logs) == 0 || !strings.Contains(logs[len(logs)-1].Message, "не установлен") {
+		t.Fatalf("missing failure log: %+v", logs)
 	}
 }

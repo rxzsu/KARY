@@ -167,6 +167,58 @@ func TestImportSubscriptionRejectsBadScheme(t *testing.T) {
 	}
 }
 
+func TestFetchSubscriptionRejectsBodyOverLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(bytes.Repeat([]byte("x"), (8<<20)+1))
+	}))
+	defer srv.Close()
+	if _, _, err := fetchSubscription(srv.URL); err == nil || !strings.Contains(err.Error(), "8 МБ") {
+		t.Fatalf("expected explicit subscription size error, got %v", err)
+	}
+}
+
+func TestApplyUpdateRequiresVerifiedRelease(t *testing.T) {
+	svc := newTestService(t)
+	if err := svc.ApplyUpdate("https://example.com/setup.exe"); err == nil || !strings.Contains(err.Error(), "не подтверждено") {
+		t.Fatalf("expected rejection of unverified update, got %v", err)
+	}
+}
+
+func TestIsValidSHA256(t *testing.T) {
+	for _, tc := range []struct {
+		digest string
+		valid  bool
+	}{
+		{strings.Repeat("a", 64), true},
+		{strings.Repeat("A", 64), true},
+		{strings.Repeat("a", 63), false},
+		{strings.Repeat("g", 64), false},
+		{"", false},
+	} {
+		if got := isValidSHA256(tc.digest); got != tc.valid {
+			t.Errorf("isValidSHA256(%q) = %v, want %v", tc.digest, got, tc.valid)
+		}
+	}
+}
+
+func TestApplyUpdateRejectsHTTPSDowngradeRedirect(t *testing.T) {
+	httpTarget := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("installer")) }))
+	defer httpTarget.Close()
+	redirect := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, httpTarget.URL, http.StatusFound) }))
+	defer redirect.Close()
+	svc := newTestService(t)
+	url := redirect.URL
+	svc.latestUpdate = UpdateInfo{DownloadURL: url, SHA256: strings.Repeat("a", 64)}
+	// Use an injected client factory for deterministic network behavior.
+	old := updateHTTPClient
+	updateHTTPClient = func(*CoreService) *http.Client { c := redirect.Client(); c.Timeout = 2 * time.Second; return c }
+	defer func() { updateHTTPClient = old }()
+	err := svc.ApplyUpdate(url)
+	if err == nil || !strings.Contains(err.Error(), "должно использовать HTTPS") {
+		t.Fatalf("expected HTTPS downgrade rejection, got %v", err)
+	}
+}
+
 func b64(s string) string {
 	return base64.StdEncoding.EncodeToString([]byte(s))
 }
