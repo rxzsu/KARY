@@ -364,6 +364,7 @@ export class Settings {
 export class State {
     "running": boolean;
     "starting": boolean;
+
     "networkStatus": string;
     "activeNode": string;
     "activeProfile": string;

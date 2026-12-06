@@ -61,6 +61,13 @@ export function Disconnect(): $CancellablePromise<void> {
     return $Call.ByID(820924256);
 }
 
+/**
+ * ExportLogs saves the current in-memory core log buffer to a text file.
+ */
+export function ExportLogs(): $CancellablePromise<string> {
+    return $Call.ByID(1698607391);
+}
+
 export function ExportProfiles(): $CancellablePromise<string> {
     return $Call.ByID(1221140294);
 }

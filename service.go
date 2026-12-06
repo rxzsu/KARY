@@ -212,6 +212,34 @@ func (s *CoreService) GetActiveProfile() *core.Profile {
 
 func (s *CoreService) GetLogs() []core.LogEntry { return s.mgr.Logs() }
 
+// ExportLogs saves the current in-memory core log buffer to a text file.
+func (s *CoreService) ExportLogs() (string, error) {
+	if s.app == nil {
+		return "", fmt.Errorf("окно сохранения недоступно")
+	}
+	filename := "KARY-logs-" + time.Now().Format("20060102-150405") + ".txt"
+	path, err := s.app.Dialog.SaveFile().
+		SetMessage("Сохранить логи KARY").
+		SetFilename(filename).
+		AddFilter("Текстовые файлы", "*.txt").
+		AttachToWindow(s.mainWin).
+		PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+
+	logs := s.mgr.Logs()
+	var b strings.Builder
+	fmt.Fprintf(&b, "KARY logs\nCore: sing-box %s\nExported: %s\nEntries: %d\n\n", s.mgr.State().CoreVersion, time.Now().Format(time.RFC3339), len(logs))
+	for _, entry := range logs {
+		fmt.Fprintf(&b, "%s\t%-5s\t%s\n", time.UnixMilli(entry.Time).Format(time.RFC3339), strings.ToUpper(entry.Level), entry.Message)
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+		return "", fmt.Errorf("сохранить логи: %w", err)
+	}
+	return path, nil
+}
+
 func (s *CoreService) Connect() error { return s.mgr.Start() }
 
 func (s *CoreService) Disconnect() error { return s.mgr.Stop() }
