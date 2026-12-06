@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nsvl/kary/internal/assets"
 )
 
 const maxLogs = 400
@@ -49,7 +51,7 @@ func NewManager(store *Store, corePath string, emit func(string, any)) *Manager 
 		emit:         emit,
 		healthChecks: make(chan struct{}, 1),
 	}
-	m.state = State{CoreVersion: "1.14.7", MixedPort: m.settings.MixedPort, NetworkStatus: "unknown"}
+	m.state = State{CoreVersion: assets.CoreVersion, MixedPort: m.settings.MixedPort, NetworkStatus: "unknown"}
 	return m
 }
 

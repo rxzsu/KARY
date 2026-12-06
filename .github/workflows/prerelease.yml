@@ -141,10 +141,10 @@ jobs:
 
       - name: Download sing-box Android arm64
         run: |
-          curl -sSL "https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-android-arm64.tar.gz" -o sing-box.tar.gz
+          curl -sSL "https://github.com/SagerNet/sing-box/releases/download/v1.14.8/sing-box-1.14.8-android-arm64.tar.gz" -o sing-box.tar.gz
           tar -xzf sing-box.tar.gz
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp sing-box-1.14.7-android-arm64/sing-box android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
+          cp sing-box-1.14.8-android-arm64/sing-box android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
