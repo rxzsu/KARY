@@ -327,6 +327,13 @@ function formatStack(n: any): string {
         </div>
 
         <div
+          v-if="isTun && !store.running && !store.connecting"
+          class="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.07] px-3.5 py-2 text-[11.5px] text-amber-100/75"
+        >
+          TUN выбран, но VPN сейчас отключён. Нажми «Подключить», чтобы запустить туннель.
+        </div>
+
+        <div
           v-if="store.configStale"
           class="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 backdrop-blur-xl"
         >
