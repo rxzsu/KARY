@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Events } from '@wailsio/runtime'
+import { Browser, Events } from '@wailsio/runtime'
 import { CoreService } from '../bindings/github.com/nsvl/kary'
 import type { UpdateInfo } from '../bindings/github.com/nsvl/kary/models'
 import TitleBar from './components/TitleBar.vue'
@@ -13,6 +13,7 @@ import SettingsView from './views/SettingsView.vue'
 import TrayView from './views/TrayView.vue'
 import { useCore } from './stores/core'
 import { fmtBytes } from './lib/format'
+import { renderMarkdown } from './lib/markdown'
 
 interface UpdateProgressData {
   loaded: number
@@ -44,6 +45,23 @@ const updatePercent = computed(() => {
   return p >= 0 ? Math.min(100, Math.round(p)) : 0
 })
 const updateHasTotal = computed(() => (updateProgress.value?.total ?? 0) > 0)
+const renderedUpdateNotes = computed(() => renderMarkdown(updateInfo.value?.notes ?? ''))
+
+function openChangelogLink(event: MouseEvent) {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  const link = target.closest<HTMLAnchorElement>('a[data-changelog-link]')
+  if (!link || !/^https?:$/.test(new URL(link.href).protocol)) return
+  event.preventDefault()
+  void Browser.OpenURL(link.href).catch(() => undefined)
+}
+
+function openReleaseOnGitHub() {
+  const version = updateInfo.value?.version
+  if (!version) return
+  const tag = `v${version}`
+  void Browser.OpenURL(`https://github.com/rxzsu/KARY/releases/tag/${encodeURIComponent(tag)}`).catch(() => undefined)
+}
 
 function onContextMenu(e: MouseEvent) {
   e.preventDefault()
@@ -226,10 +244,26 @@ onBeforeUnmount(() => {
 
           <div
             v-if="updateInfo.notes"
-            class="mt-4 max-h-44 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-white/[0.08] bg-black/35 p-3.5 text-[12px] leading-relaxed text-white/75"
+            class="update-notes mt-4 max-h-44 overflow-y-auto rounded-2xl border border-white/[0.08] bg-black/35 p-3.5 text-[12px] leading-relaxed text-white/75"
+            @click="openChangelogLink"
           >
-            {{ updateInfo.notes }}
+            <div v-html="renderedUpdateNotes" />
           </div>
+
+          <button
+            v-if="updateInfo.version"
+            type="button"
+            class="mt-3 inline-flex items-center gap-2 rounded-lg py-1 text-[11.5px] font-medium text-white/55 transition hover:text-white/90"
+            @click="openReleaseOnGitHub"
+          >
+            <svg viewBox="0 0 24 24" class="h-4 w-4 fill-current" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2.1c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 .1.5 2.4 3.9 1.7.1-.7.4-1.2.8-1.5-2.8-.3-5.7-1.4-5.7-6.2 0-1.4.5-2.5 1.2-3.4-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.3 1.3.9-.3 1.8-.4 2.8-.4s1.9.1 2.8.4c2.3-1.6 3.3-1.3 3.3-1.3.6 1.7.2 3 .1 3.3.8.9 1.2 2 1.2 3.4 0 4.8-2.9 5.9-5.7 6.2.4.3.8 1 .8 2v3c0 .3.2.7.8.6C20.7 21.4 24 17.1 24 12 24 5.65 18.35.5 12 .5Z" />
+            </svg>
+            <span>Посмотреть на GitHub</span>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M6 3h7v7M13 3 6.5 9.5M11 9v3.5a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5v-7a.5.5 0 0 1 .5-.5H7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
 
           <p v-if="updateErr" class="mt-2.5 text-[11.5px] text-rose-400">{{ updateErr }}</p>
 
@@ -312,4 +346,44 @@ onBeforeUnmount(() => {
   opacity: 0;
   transform: translateY(8px);
 }
+
+.update-notes :deep(h2),
+.update-notes :deep(h3),
+.update-notes :deep(h4) {
+  margin: 0.8rem 0 0.4rem;
+  color: rgba(255, 255, 255, 0.92);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.update-notes :deep(h2:first-child),
+.update-notes :deep(h3:first-child),
+.update-notes :deep(h4:first-child),
+.update-notes :deep(p:first-child) {
+  margin-top: 0;
+}
+
+.update-notes :deep(p) {
+  margin: 0.5rem 0;
+}
+
+.update-notes :deep(ul),
+.update-notes :deep(ol) {
+  margin: 0.45rem 0;
+  padding-left: 1.25rem;
+}
+
+.update-notes :deep(ul) { list-style: disc; }
+.update-notes :deep(ol) { list-style: decimal; }
+.update-notes :deep(li) { padding-left: 0.15rem; }
+.update-notes :deep(li + li) { margin-top: 0.2rem; }
+.update-notes :deep(strong) { color: rgba(255, 255, 255, 0.95); font-weight: 650; }
+.update-notes :deep(em) { font-style: italic; }
+.update-notes :deep(del) { opacity: 0.65; }
+.update-notes :deep(a) { color: #93c5fd; text-decoration: underline; text-underline-offset: 2px; }
+.update-notes :deep(a:hover) { color: #bfdbfe; }
+.update-notes :deep(code) { border-radius: 0.3rem; background: rgba(255,255,255,0.08); padding: 0.08rem 0.28rem; font-size: 0.92em; }
+.update-notes :deep(pre) { overflow-x: auto; margin: 0.5rem 0; border-radius: 0.5rem; background: rgba(255,255,255,0.06); padding: 0.6rem; }
+.update-notes :deep(pre code) { background: transparent; padding: 0; }
+.update-notes :deep(hr) { margin: 0.65rem 0; border-color: rgba(255,255,255,0.1); }
 </style>
