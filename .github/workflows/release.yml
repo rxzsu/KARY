@@ -69,6 +69,38 @@ jobs:
           $c = $c -replace 'BuildVersion\s*=\s*".*"', "BuildVersion = `"release-$ver`""
           Set-Content main.go $c
 
+      - name: Download sing-box core
+        shell: pwsh
+        run: |
+          $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'KARY-CI' }
+          $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/SagerNet/sing-box/releases/latest' -Headers $headers
+          if ($release.prerelease -or $release.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "GitHub did not return a stable sing-box release: $($release.tag_name)"
+          }
+          $version = $Matches[1]
+          Write-Host "Selected latest stable sing-box: $version"
+          $assetName = "sing-box-$version-windows-amd64.zip"
+          $asset = $release.assets | Where-Object name -eq $assetName | Select-Object -First 1
+          if (-not $asset -or $asset.digest -notmatch '^sha256:([0-9a-fA-F]{64})$') {
+            throw "Release asset or SHA-256 digest is missing: $assetName"
+          }
+          $expectedSha256 = $Matches[1].ToLowerInvariant()
+          $archive = Join-Path $env:RUNNER_TEMP "sing-box-$version-windows-amd64.zip"
+          $extractPath = Join-Path $env:RUNNER_TEMP "sing-box-$version"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
+          $actualSha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) { throw "sing-box SHA-256 mismatch: $actualSha256" }
+          Expand-Archive -LiteralPath $archive -DestinationPath $extractPath -Force
+          $core = Get-ChildItem -LiteralPath $extractPath -Filter sing-box.exe -File -Recurse | Select-Object -First 1
+          if (-not $core) { throw 'sing-box.exe was not found in the release archive' }
+          New-Item -ItemType Directory -Force -Path internal/assets/bin | Out-Null
+          Copy-Item -LiteralPath $core.FullName -Destination internal/assets/bin/sing-box.exe -Force
+          $coreVersion = & internal/assets/bin/sing-box.exe version
+          if ($LASTEXITCODE -ne 0 -or ($coreVersion -join "`n") -notmatch "sing-box version $version") { throw 'Downloaded sing-box version does not match the pinned version' }
+          $assetsSource = Get-Content internal/assets/assets.go -Raw
+          $assetsSource = $assetsSource -replace 'const CoreVersion = "[^"]+"', "const CoreVersion = `"$version`""
+          Set-Content -Path internal/assets/assets.go -Value $assetsSource -NoNewline
+
       - name: Build KARY
         run: wails3 build
 

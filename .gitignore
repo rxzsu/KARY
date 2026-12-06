@@ -1,6 +1,7 @@
 .task
 .wails
 /bin/
+/internal/assets/bin/sing-box.exe
 frontend/dist
 frontend/node_modules
 

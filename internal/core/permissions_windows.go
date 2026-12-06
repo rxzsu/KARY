@@ -17,6 +17,7 @@ func restrictFile(path string, directory bool) error {
 	}
 	ps := `$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; icacls.exe ` + quotePowerShell(filepath.Clean(path)) + ` /inheritance:r /grant:r ("*${sid}:` + perms + `") "*S-1-5-18:` + perms + `" "*S-1-5-32-544:` + perms + `"`
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps)
+	hideWindow(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("ограничить ACL %q: %w (%s)", path, err, out)
 	}

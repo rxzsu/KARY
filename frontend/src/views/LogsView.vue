@@ -3,11 +3,29 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { motion } from 'motion-v'
 import { useCore } from '../stores/core'
 import { fmtClock } from '../lib/format'
+import { CoreService } from '../../bindings/github.com/nsvl/kary'
 
 const store = useCore()
 const box = ref<HTMLElement | null>(null)
 const autoscroll = ref(true)
 const level = ref<'all' | 'error' | 'warn' | 'info'>('all')
+const exportMessage = ref('')
+const exporting = ref(false)
+
+async function exportLogs() {
+  if (exporting.value) return
+  exporting.value = true
+  exportMessage.value = ''
+  try {
+    const path = await CoreService.ExportLogs()
+    if (path) exportMessage.value = 'Логи сохранены'
+  } catch (e: any) {
+    exportMessage.value = String(e?.message ?? 'Не удалось сохранить логи')
+  } finally {
+    exporting.value = false
+    setTimeout(() => { exportMessage.value = '' }, 3500)
+  }
+}
 
 const visible = computed(() => {
   if (level.value === 'all') return store.logs
@@ -35,6 +53,18 @@ const tone = (l: string) =>
         <p class="mt-0.5 text-[12px] text-white/45">sing-box {{ store.state.coreVersion }} · {{ store.logs.length }} строк</p>
       </div>
       <div class="flex items-center gap-2">
+        <span v-if="exportMessage" class="text-[11px] text-white/55">{{ exportMessage }}</span>
+        <button
+          type="button"
+          class="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[11.5px] font-medium text-white/75 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+          :disabled="exporting"
+          @click="exportLogs"
+        >
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 2.5v7m0 0 2.5-2.5M8 9.5 5.5 7M3 10.5v2A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          {{ exporting ? 'сохранение…' : 'скачать логи' }}
+        </button>
         <div class="relative flex gap-1 rounded-xl bg-black/40 p-1">
           <button
             v-for="l in (['all', 'info', 'warn', 'error'] as const)"
