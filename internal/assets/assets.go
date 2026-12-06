@@ -10,7 +10,7 @@ import (
 )
 
 // CoreVersion is the sing-box release bundled into the binary.
-const CoreVersion = "1.14.7"
+const CoreVersion = "1.14.8"
 
 //go:embed bin/sing-box.exe
 var coreFS embed.FS

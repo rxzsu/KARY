@@ -7,7 +7,7 @@
 | Слой | Технологии |
 |---|---|
 | Оболочка | Wails v3.1 (Go), frameless-окно, встроенный WebView2, системный трей |
-| Ядро | sing-box 1.14.7, зашит в бинарь через `go:embed`, распаковывается в `%APPDATA%\KARY\bin` |
+| Ядро | sing-box 1.14.8, зашит в бинарь через `go:embed`, распаковывается в `%APPDATA%\KARY\bin` |
 | Управление ядром | sidecar-процесс + Clash API (REST + WebSocket) |
 | Фронтенд | Vue 3, Vite 8, TypeScript, Tailwind CSS 4, Pinia, motion-v |
 | Пакетный менеджер | bun |
