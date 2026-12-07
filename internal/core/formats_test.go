@@ -153,7 +153,7 @@ func TestParseResponseDetectsFormat(t *testing.T) {
 	}
 }
 
-func TestParseResponseReadsHappMetadataFromBody(t *testing.T) {
+func TestParseResponseReadsMetadataFromBody(t *testing.T) {
 	announcement := "Трафик обнуляется 1-го числа. Для мобильного интернета сервера ниже основных."
 	body := "#profile-title: GrulVPN\n" +
 		"#announce: base64:" + b64(announcement) + "\n" +

@@ -14,115 +14,117 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
-// Happ ships encrypted deep links (happ://crypt … happ://crypt5). The scheme is
-// reproducible offline: RSA PKCS#1 v1.5 for crypt…crypt4, and a CDAB permutation
-// plus ChaCha20-Poly1305 for crypt5. Keys below are the ones bundled with the client.
+// Some providers ship encrypted deep links (happ://crypt … happ://crypt5)
+// instead of plain subscription URLs. The scheme is reproducible offline: RSA
+// PKCS#1 v1.5 for crypt…crypt4, and a CDAB permutation plus ChaCha20-Poly1305
+// for crypt5. The keys below are the same ones the scheme's client ships with,
+// so nothing has to be decrypted by a third-party service.
 //
-//go:embed happkeys/pkcs1.json happkeys/crypt5.json
-var happKeysFS embed.FS
+//go:embed cryptkeys/pkcs1.json cryptkeys/crypt5.json
+var cryptKeysFS embed.FS
 
 var (
-	happOnce   sync.Once
-	happPKCS1  []*rsa.PrivateKey
-	happCrypt5 map[string]*rsa.PrivateKey
-	happKeyErr error
+	cryptKeysOnce  sync.Once
+	cryptPKCS1Keys []*rsa.PrivateKey
+	crypt5Keys     map[string]*rsa.PrivateKey
+	cryptKeysErr   error
 )
 
-// IsHappLink reports whether the string looks like an encrypted Happ link.
-func IsHappLink(s string) bool {
+// IsCryptLink reports whether the string looks like an encrypted deep link.
+func IsCryptLink(s string) bool {
 	s = strings.TrimSpace(s)
 	return strings.HasPrefix(s, "happ://crypt")
 }
 
-// DecryptHappLink decrypts a happ:// link and returns the plaintext (usually a subscription URL).
-func DecryptHappLink(link string) (string, error) {
+// DecryptCryptLink decrypts a happ:// link and returns the plaintext (usually a subscription URL).
+func DecryptCryptLink(link string) (string, error) {
 	path := strings.TrimPrefix(strings.TrimSpace(link), "happ://")
 	switch {
 	case strings.HasPrefix(path, "crypt5/"):
-		return decryptHappCrypt5(strings.TrimPrefix(path, "crypt5/"))
+		return decryptCrypt5(strings.TrimPrefix(path, "crypt5/"))
 	case strings.HasPrefix(path, "crypt4/"):
-		return decryptHappCrypt1to4(3, strings.TrimPrefix(path, "crypt4/"))
+		return decryptCrypt1to4(3, strings.TrimPrefix(path, "crypt4/"))
 	case strings.HasPrefix(path, "crypt3/"):
-		return decryptHappCrypt1to4(2, strings.TrimPrefix(path, "crypt3/"))
+		return decryptCrypt1to4(2, strings.TrimPrefix(path, "crypt3/"))
 	case strings.HasPrefix(path, "crypt2/"):
-		return decryptHappCrypt1to4(1, strings.TrimPrefix(path, "crypt2/"))
+		return decryptCrypt1to4(1, strings.TrimPrefix(path, "crypt2/"))
 	case strings.HasPrefix(path, "crypt/"):
-		return decryptHappCrypt1to4(0, strings.TrimPrefix(path, "crypt/"))
+		return decryptCrypt1to4(0, strings.TrimPrefix(path, "crypt/"))
 	default:
-		return "", fmt.Errorf("неизвестный формат happ-ссылки")
+		return "", fmt.Errorf("неизвестный формат зашифрованной ссылки")
 	}
 }
 
-func loadHappKeys() error {
-	happOnce.Do(func() {
-		pkcs1Raw, err := happKeysFS.ReadFile("happkeys/pkcs1.json")
+func loadCryptKeys() error {
+	cryptKeysOnce.Do(func() {
+		pkcs1Raw, err := cryptKeysFS.ReadFile("cryptkeys/pkcs1.json")
 		if err != nil {
-			happKeyErr = err
+			cryptKeysErr = err
 			return
 		}
 		var list []string
 		if err := json.Unmarshal(pkcs1Raw, &list); err != nil {
-			happKeyErr = err
+			cryptKeysErr = err
 			return
 		}
 		keys := make([]*rsa.PrivateKey, 0, len(list))
 		for _, b64 := range list {
 			der, err := base64.StdEncoding.DecodeString(b64)
 			if err != nil {
-				happKeyErr = err
+				cryptKeysErr = err
 				return
 			}
 			k, err := x509.ParsePKCS1PrivateKey(der)
 			if err != nil {
-				happKeyErr = err
+				cryptKeysErr = err
 				return
 			}
 			keys = append(keys, k)
 		}
-		happPKCS1 = keys
+		cryptPKCS1Keys = keys
 
-		crypt5Raw, err := happKeysFS.ReadFile("happkeys/crypt5.json")
+		crypt5Raw, err := cryptKeysFS.ReadFile("cryptkeys/crypt5.json")
 		if err != nil {
-			happKeyErr = err
+			cryptKeysErr = err
 			return
 		}
 		var byMarker map[string]string
 		if err := json.Unmarshal(crypt5Raw, &byMarker); err != nil {
-			happKeyErr = err
+			cryptKeysErr = err
 			return
 		}
 		m := make(map[string]*rsa.PrivateKey, len(byMarker))
 		for marker, b64 := range byMarker {
 			der, err := base64.StdEncoding.DecodeString(b64)
 			if err != nil {
-				happKeyErr = err
+				cryptKeysErr = err
 				return
 			}
 			parsed, err := x509.ParsePKCS8PrivateKey(der)
 			if err != nil {
-				happKeyErr = err
+				cryptKeysErr = err
 				return
 			}
 			k, ok := parsed.(*rsa.PrivateKey)
 			if !ok {
-				happKeyErr = fmt.Errorf("crypt5 key %q is not RSA", marker)
+				cryptKeysErr = fmt.Errorf("crypt5 key %q is not RSA", marker)
 				return
 			}
 			m[marker] = k
 		}
-		happCrypt5 = m
+		crypt5Keys = m
 	})
-	return happKeyErr
+	return cryptKeysErr
 }
 
-func decryptHappCrypt1to4(ordinal int, payload string) (string, error) {
-	if err := loadHappKeys(); err != nil {
+func decryptCrypt1to4(ordinal int, payload string) (string, error) {
+	if err := loadCryptKeys(); err != nil {
 		return "", err
 	}
-	if ordinal < 0 || ordinal >= len(happPKCS1) {
+	if ordinal < 0 || ordinal >= len(cryptPKCS1Keys) {
 		return "", fmt.Errorf("нет ключа для crypt%d", ordinal+1)
 	}
-	key := happPKCS1[ordinal]
+	key := cryptPKCS1Keys[ordinal]
 	cipherText, err := b64URLDecode(payload)
 	if err != nil {
 		return "", fmt.Errorf("base64: %w", err)
@@ -144,8 +146,8 @@ func decryptHappCrypt1to4(ordinal int, payload string) (string, error) {
 	return string(plain), nil
 }
 
-func decryptHappCrypt5(payload string) (string, error) {
-	if err := loadHappKeys(); err != nil {
+func decryptCrypt5(payload string) (string, error) {
+	if err := loadCryptKeys(); err != nil {
 		return "", err
 	}
 
@@ -181,7 +183,7 @@ func decryptHappCrypt5(payload string) (string, error) {
 	urlPart := string(packed[1 : 1+segmentLen])
 	encPart := string(packed[1+segmentLen:])
 
-	key, ok := happCrypt5[marker]
+	key, ok := crypt5Keys[marker]
 	if !ok {
 		return "", fmt.Errorf("crypt5: неизвестный маркер ключа")
 	}

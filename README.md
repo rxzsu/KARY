@@ -23,7 +23,7 @@ internal/core
   parse.go              парсер подписок: vless / vmess / trojan / ss / hysteria2
   xray.go               Xray JSON → sing-box (Remnawave, полные конфиги)
   clashyaml.go          Clash/mihomo YAML → узлы + правила
-  happ.go               расшифровка happ://crypt…crypt5 (ключи в happkeys/)
+  cryptlinks.go         расшифровка happ://crypt…crypt5 (ключи в cryptkeys/)
   age.go                age-подписки (ASCII armor + X25519/hybrid)
   headers.go            subscription-userinfo, profile-title, update-interval
   config.go             генерация config.json (mixed + selector + route + rule_set, опционально TUN)

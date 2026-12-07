@@ -303,10 +303,10 @@ func (s *CoreService) ImportProfiles(data string) (int, error) {
 // ImportSubscription downloads a subscription URL and stores it as a profile.
 func (s *CoreService) ImportSubscription(link, name, ageKey string) (core.Profile, error) {
 	link = strings.TrimSpace(link)
-	if core.IsHappLink(link) {
-		plain, err := core.DecryptHappLink(link)
+	if core.IsCryptLink(link) {
+		plain, err := core.DecryptCryptLink(link)
 		if err != nil {
-			return core.Profile{}, fmt.Errorf("happ-ссылка: %w", err)
+			return core.Profile{}, fmt.Errorf("зашифрованная ссылка: %w", err)
 		}
 		link = strings.TrimSpace(plain)
 	}
@@ -427,7 +427,7 @@ func (s *CoreService) backupProfile(p core.Profile) error {
 // ImportLinks accepts pasted share links (one per line) as a local profile.
 func (s *CoreService) ImportLinks(text, name, ageKey string) (core.Profile, error) {
 	trimmed := strings.TrimSpace(text)
-	if core.IsHappLink(trimmed) {
+	if core.IsCryptLink(trimmed) {
 		return s.ImportSubscription(trimmed, name, ageKey)
 	}
 	nodes, err := core.ParseLinks(text)
