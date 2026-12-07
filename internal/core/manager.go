@@ -748,7 +748,10 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 	m.mu.Lock()
 	stopping := m.stopping
 	wasActive := m.state.Running || m.state.Starting
-	kill := m.settings.KillSwitch && !stopping && wasActive
+	killWanted := m.settings.KillSwitch && !stopping && wasActive
+	// The kill switch points the system proxy at a dead port. In TUN mode the
+	// system proxy is not used at all, so that trick would protect nothing.
+	kill := killWanted && !m.settings.TunMode
 	m.cmd = nil
 	m.waitDone = nil
 	m.clash = nil
@@ -780,6 +783,9 @@ func (m *Manager) watch(cmd *exec.Cmd, done chan struct{}) {
 	}
 
 	if !stopping {
+		if killWanted && !kill {
+			m.addLog(LogEntry{Level: "warn", Message: "защита системного прокси не применяется в TUN-режиме", Time: time.Now().UnixMilli()})
+		}
 		if kill {
 			// Point the system proxy at a dead port so applications using it fail closed
 			// instead of silently bypassing the core when it disappears.
@@ -834,7 +840,10 @@ func (m *Manager) trafficLoop(ctx context.Context, clash *Clash) {
 const connectionCheckURL = "https://www.gstatic.com/generate_204"
 
 func (m *Manager) connectionHealthLoop(ctx context.Context, clash *Clash) {
-	ticker := time.NewTicker(15 * time.Second)
+	// Every probe is a TLS round trip through the tunnel, so it costs the
+	// subscription a few kilobytes. 30s halves that without making a manual
+	// server switch feel slow: SelectNode nudges m.healthChecks directly.
+	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	failures := 0
 	lastTag := ""

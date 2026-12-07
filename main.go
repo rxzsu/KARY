@@ -13,8 +13,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+// AppVersion and BuildVersion are injected by the release workflows through
+// -ldflags "-X main.AppVersion=... -X main.BuildVersion=...". Local builds keep
+// "dev", which never looks like a published release.
 var (
-	AppVersion   = "2026.12.03"
+	AppVersion   = "dev"
 	BuildVersion = "dev"
 )
 

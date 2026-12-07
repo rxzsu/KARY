@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 )
 
-// CoreVersion is the sing-box release bundled into the binary.
-const CoreVersion = "1.14.8"
+// CoreVersion is the sing-box release bundled into the binary. The release
+// workflows override it with -X github.com/nsvl/kary/internal/assets.CoreVersion.
+var CoreVersion = "1.14.8"
 
 //go:embed bin/sing-box.exe
 var coreFS embed.FS

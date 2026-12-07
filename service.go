@@ -479,7 +479,7 @@ func (s *CoreService) AppInfo() map[string]string {
 		"dataDir":      s.mgr.DataDir(),
 		"corePath":     s.mgr.CorePath(),
 		"engine":       "sing-box",
-		"platform":     "windows",
+		"platform":     runtime.GOOS,
 	}
 }
 
@@ -577,44 +577,13 @@ func (s *CoreService) ListProcesses() []string {
 	return names
 }
 
-// CheckIP fetches the current public IP and location using 3 providers with fallback.
+// CheckIP fetches the current public IP and location using 3 HTTPS providers
+// with fallback. The first two return geo data, the last one only the address.
 func (s *CoreService) CheckIP() (IPInfo, error) {
 	client := s.proxyHTTPClient(6 * time.Second)
 	var lastErr error
 
-	// 1. ip-api.com
-	if resp, err := client.Get("http://ip-api.com/json/?fields=status,message,query,countryCode,country,city,isp"); err == nil {
-		var res struct {
-			Status      string `json:"status"`
-			Message     string `json:"message"`
-			Query       string `json:"query"`
-			CountryCode string `json:"countryCode"`
-			Country     string `json:"country"`
-			City        string `json:"city"`
-			ISP         string `json:"isp"`
-		}
-		err = json.NewDecoder(resp.Body).Decode(&res)
-		_ = resp.Body.Close()
-		if err == nil && res.Status == "success" && res.Query != "" {
-			return IPInfo{
-				IP:          res.Query,
-				Country:     res.Country,
-				CountryCode: res.CountryCode,
-				City:        res.City,
-				ISP:         res.ISP,
-				Source:      "ip-api.com",
-			}, nil
-		}
-		if err != nil {
-			lastErr = err
-		} else {
-			lastErr = fmt.Errorf("ip-api: %s", res.Message)
-		}
-	} else {
-		lastErr = err
-	}
-
-	// 2. ipwho.is
+	// 1. ipwho.is
 	if resp, err := client.Get("https://ipwho.is/"); err == nil {
 		var res struct {
 			Success     bool   `json:"success"`
@@ -648,7 +617,7 @@ func (s *CoreService) CheckIP() (IPInfo, error) {
 		lastErr = err
 	}
 
-	// 3. ipinfo.io
+	// 2. ipinfo.io
 	if resp, err := client.Get("https://ipinfo.io/json"); err == nil {
 		var res struct {
 			IP      string `json:"ip"`
@@ -667,6 +636,23 @@ func (s *CoreService) CheckIP() (IPInfo, error) {
 				ISP:         res.Org,
 				Source:      "ipinfo.io",
 			}, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+	} else {
+		lastErr = err
+	}
+
+	// 3. api.ipify.org — address only, no geo data
+	if resp, err := client.Get("https://api.ipify.org?format=json"); err == nil {
+		var res struct {
+			IP string `json:"ip"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&res)
+		_ = resp.Body.Close()
+		if err == nil && res.IP != "" {
+			return IPInfo{IP: res.IP, Source: "ipify.org"}, nil
 		}
 		if err != nil {
 			lastErr = err
@@ -794,8 +780,9 @@ func isValidSHA256(digest string) bool {
 }
 
 // isNewerVersion compares date-based releases and beta sequence numbers.
-// Stable releases of the same date supersede beta releases; beta candidates
-// are only accepted when the user has enabled the beta channel.
+// A stable release of the same date supersedes the betas that preceded it when
+// the beta channel is off. With the beta channel on, a same-day beta is offered
+// on top of the stable release so testers keep moving forward.
 func isNewerVersion(latest, current string, allowPrerelease bool) bool {
 	type version struct {
 		date   time.Time

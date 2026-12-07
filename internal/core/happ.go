@@ -22,10 +22,10 @@ import (
 var happKeysFS embed.FS
 
 var (
-	happOnce    sync.Once
-	happPKCS1   []*rsa.PrivateKey
-	happCrypt5  map[string]*rsa.PrivateKey
-	happKeyErr  error
+	happOnce   sync.Once
+	happPKCS1  []*rsa.PrivateKey
+	happCrypt5 map[string]*rsa.PrivateKey
+	happKeyErr error
 )
 
 // IsHappLink reports whether the string looks like an encrypted Happ link.

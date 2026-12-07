@@ -495,14 +495,21 @@ async function save() {
             </div>
           </div>
 
-          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5" :class="{ 'opacity-50': tunMode }">
             <div>
               <div class="text-[13px] font-medium text-white/90">Защита системного прокси</div>
-              <div class="mt-0.5 text-[11.5px] text-white/45">При сбое ядра направляет системный прокси на недоступный адрес. Приложения, обходящие его, могут выйти в сеть напрямую.</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">
+                {{
+                  tunMode
+                    ? 'В TUN-режиме не применяется: системный прокси там не используется.'
+                    : 'При сбое ядра направляет системный прокси на недоступный адрес. Приложения, обходящие его, могут выйти в сеть напрямую.'
+                }}
+              </div>
             </div>
             <button
-              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95 disabled:cursor-not-allowed"
               :class="killSwitch ? 'bg-rose-500' : 'bg-white/15'"
+              :disabled="tunMode"
               @click="killSwitch = !killSwitch"
             >
               <span

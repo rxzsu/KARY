@@ -1,6 +1,6 @@
 # KARY
 
-Десктопный клиент для прокси и VPN на базе **sing-box** (основная платформа — Windows). Wails v3 + Go с фронтендом на Vue 3. В репозитории также есть Android-скаффолд на WebView + VpnService (сборка APK в CI пока отключена).
+Десктопный клиент для прокси и VPN на базе **sing-box** (основная платформа — Windows). Wails v3 + Go с фронтендом на Vue 3. В репозитории также есть Android-скаффолд на WebView + VpnService: APK собирается в prerelease-воркфлоу и прикладывается к бета-релизу (экспериментально).
 
 ## Стек
 
@@ -57,11 +57,25 @@ frontend/src
 wails3 build                    # прод-сборка → bin/kary.exe
 go test ./internal/...          # парсеры, валидация конфига ядром, e2e жизненного цикла
 cd frontend && bun run build    # vue-tsc + production-сборка фронтенда
+cd frontend && bun run lint     # eslint + prettier
+```
+
+Версия приложения и ядра не лежит в исходниках: CI передаёт их линкеру через
+`KARY_LDFLAGS` (`-X main.AppVersion`, `-X main.BuildVersion`,
+`-X github.com/nsvl/kary/internal/assets.CoreVersion`), а `build/windows/Taskfile.yml`
+подставляет переменную в `-ldflags`. Локальная сборка остаётся с `AppVersion = "dev"`
+и никогда не выглядит как опубликованный релиз:
+
+```bash
+KARY_LDFLAGS="-X main.AppVersion=2026.12.07 -X main.BuildVersion=local" wails3 build
 ```
 
 Полезное:
 
 - `wails3 generate bindings -ts -d frontend/bindings` — после изменения экспортируемых методов сервиса.
+- `go build ./...` на Windows падает на пакете `build/ios` из шаблона Wails (у него нет `main` под эту
+  платформу). Собирать приложение нужно через `go build .` или `wails3 build`; `go vet ./...` и
+  `go test ./...` при этом проходят.
 - `TestBuildConfigIsValid` гоняет `sing-box check` на сгенерированном конфиге.
 - `TestManagerLifecycle` поднимает реальное ядро, проверяет Clash API, mixed-порт и остановку.
 - `TestStartDisablesTunWithoutAdmin` проверяет откат к прокси без прав администратора.

@@ -64,12 +64,9 @@ jobs:
           $validDate = [datetime]::TryParseExact($ver, 'yyyy.MM.dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$parsedDate)
           if (-not $validDate) { throw "Invalid release date in tag: $env:RELEASE_REF_NAME" }
           "version=$ver" >> $env:GITHUB_OUTPUT
-          $c = Get-Content main.go -Raw
-          $c = $c -replace 'AppVersion\s*=\s*".*"', "AppVersion   = `"$ver`""
-          $c = $c -replace 'BuildVersion\s*=\s*".*"', "BuildVersion = `"release-$ver`""
-          Set-Content main.go $c
 
       - name: Download sing-box core
+        id: core
         shell: pwsh
         run: |
           $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'KARY-CI' }
@@ -97,12 +94,28 @@ jobs:
           Copy-Item -LiteralPath $core.FullName -Destination internal/assets/bin/sing-box.exe -Force
           $coreVersion = & internal/assets/bin/sing-box.exe version
           if ($LASTEXITCODE -ne 0 -or ($coreVersion -join "`n") -notmatch "sing-box version $version") { throw 'Downloaded sing-box version does not match the pinned version' }
-          $assetsSource = Get-Content internal/assets/assets.go -Raw
-          $assetsSource = $assetsSource -replace 'const CoreVersion = "[^"]+"', "const CoreVersion = `"$version`""
-          Set-Content -Path internal/assets/assets.go -Value $assetsSource -NoNewline
+          "coreVersion=$version" >> $env:GITHUB_OUTPUT
 
       - name: Build KARY
+        env:
+          KARY_LDFLAGS: >-
+            -X main.AppVersion=${{ steps.version.outputs.version }}
+            -X main.BuildVersion=release-${{ steps.version.outputs.version }}
+            -X github.com/nsvl/kary/internal/assets.CoreVersion=${{ steps.core.outputs.coreVersion }}
         run: wails3 build
+
+      - name: Verify injected version
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes('bin/kary.exe'))
+          if (-not $text.Contains($env:EXPECTED_VERSION)) { throw "AppVersion $($env:EXPECTED_VERSION) was not injected into bin/kary.exe" }
+          Write-Host "bin/kary.exe reports $($env:EXPECTED_VERSION)"
+
+      - name: Lint frontend
+        working-directory: frontend
+        run: bun run lint
 
       - name: Compress payload (XZ)
         shell: pwsh
