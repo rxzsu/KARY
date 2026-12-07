@@ -73,7 +73,13 @@ onBeforeUnmount(() => {
         class="shrink-0 text-white/45 transition-transform duration-200"
         :class="open ? 'rotate-180' : ''"
       >
-        <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path
+          d="m4 6 4 4 4-4"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </svg>
     </button>
 
@@ -90,7 +96,11 @@ onBeforeUnmount(() => {
           :key="option.value"
           type="button"
           class="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors duration-150"
-          :class="option.value === modelValue ? 'bg-white/[0.12] text-white' : 'text-white/65 hover:bg-white/[0.08] hover:text-white'"
+          :class="
+            option.value === modelValue
+              ? 'bg-white/[0.12] text-white'
+              : 'text-white/65 hover:bg-white/[0.08] hover:text-white'
+          "
           role="option"
           :aria-selected="option.value === modelValue"
           @click="choose(option.value)"
@@ -104,7 +114,13 @@ onBeforeUnmount(() => {
             fill="none"
             class="shrink-0 text-emerald-300"
           >
-            <path d="m3.5 8.5 3 3 6-6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path
+              d="m3.5 8.5 3 3 6-6.5"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
         </button>
       </div>
@@ -115,7 +131,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .styled-select-enter-active,
 .styled-select-leave-active {
-  transition: opacity 0.14s ease, transform 0.14s ease;
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease;
 }
 
 .styled-select-enter-from.is-drop-down,

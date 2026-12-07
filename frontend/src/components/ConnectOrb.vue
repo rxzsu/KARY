@@ -35,11 +35,7 @@ const label = computed(() =>
 
     <motion.button
       class="relative h-[196px] w-[196px] rounded-full grid place-items-center outline-none"
-      :class="
-        status === 'on'
-          ? 'brand-gradient shadow-[0_24px_80px_-24px_rgba(88,96,255,0.9)]'
-          : 'bg-panel-2 orb-idle'
-      "
+      :class="status === 'on' ? 'brand-gradient shadow-[0_24px_80px_-24px_rgba(88,96,255,0.9)]' : 'bg-panel-2 orb-idle'"
       :while-hover="{ scale: 1.03 }"
       :while-tap="{ scale: 0.97 }"
       :transition="{ type: 'spring', stiffness: 320, damping: 22 }"
@@ -51,19 +47,16 @@ const label = computed(() =>
         style="background: radial-gradient(circle at 50% 30%, rgba(61, 91, 255, 0.16), transparent 65%)"
       />
 
-      <svg v-if="status === 'off'" width="52" height="52" viewBox="0 0 24 24" fill="none" class="relative text-white/70">
-        <path
-          d="M12 3v8"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
-        <path
-          d="M7.5 6.6a7.5 7.5 0 1 0 9 0"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
+      <svg
+        v-if="status === 'off'"
+        width="52"
+        height="52"
+        viewBox="0 0 24 24"
+        fill="none"
+        class="relative text-white/70"
+      >
+        <path d="M12 3v8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        <path d="M7.5 6.6a7.5 7.5 0 1 0 9 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
       </svg>
 
       <svg

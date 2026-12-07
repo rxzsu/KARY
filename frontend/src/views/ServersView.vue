@@ -18,8 +18,9 @@ function loadHiddenNodes(): Record<string, string[]> {
     const data = JSON.parse(localStorage.getItem('kary.hiddenNodes') || '{}')
     if (!data || typeof data !== 'object' || Array.isArray(data)) return {}
     return Object.fromEntries(
-      Object.entries(data).filter((entry): entry is [string, string[]] =>
-        Array.isArray(entry[1]) && entry[1].every((tag) => typeof tag === 'string'),
+      Object.entries(data).filter(
+        (entry): entry is [string, string[]] =>
+          Array.isArray(entry[1]) && entry[1].every((tag) => typeof tag === 'string'),
       ),
     )
   } catch {
@@ -29,7 +30,7 @@ function loadHiddenNodes(): Record<string, string[]> {
 
 const hiddenTags = computed(() => {
   const id = store.activeProfile?.id
-  return id ? hiddenNodes.value[id] ?? [] : []
+  return id ? (hiddenNodes.value[id] ?? []) : []
 })
 const hiddenCount = computed(() => store.nodes.filter((node) => hiddenTags.value.includes(node.tag)).length)
 
@@ -43,19 +44,28 @@ function toggleNodeHidden(tag: string) {
   }
   try {
     localStorage.setItem('kary.hiddenNodes', JSON.stringify(hiddenNodes.value))
-  } catch { /* Storage may be disabled or full; keep this session's selection. */ }
+  } catch {
+    /* Storage may be disabled or full; keep this session's selection. */
+  }
 }
 
-watch(() => store.activeProfile?.id, () => {
-  showHidden.value = false
-})
+watch(
+  () => store.activeProfile?.id,
+  () => {
+    showHidden.value = false
+  },
+)
 async function renameActiveProfile() {
   const p = store.activeProfile
   if (!p) return
   const next = window.prompt('Новое имя профиля', p.name)?.trim()
   if (!next || next === p.name) return
-  try { await CoreService.RenameProfile(p.id, next); await store.refreshAll() }
-  catch (e: any) { store.error = String(e?.message ?? e) }
+  try {
+    await CoreService.RenameProfile(p.id, next)
+    await store.refreshAll()
+  } catch (e: any) {
+    store.error = String(e?.message ?? e)
+  }
 }
 const sortMode = ref<'default' | 'latency' | 'favorites'>('default')
 const sortModeOptions = [
@@ -84,11 +94,15 @@ const expire = computed(() => {
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
   const visibleNodes = store.nodes.filter((node) => hiddenTags.value.includes(node.tag) === showHidden.value)
-  const matching = !q ? [...visibleNodes] : visibleNodes.filter(
-    (n) => n.name.toLowerCase().includes(q) || n.host.toLowerCase().includes(q) || n.type.includes(q),
-  )
-  if (sortMode.value === 'latency') return matching.sort((a,b) => (a.delay < 0 ? 1e9 : a.delay) - (b.delay < 0 ? 1e9 : b.delay))
-  if (sortMode.value === 'favorites') return matching.sort((a,b) => Number(store.favorites.includes(b.tag))-Number(store.favorites.includes(a.tag)))
+  const matching = !q
+    ? [...visibleNodes]
+    : visibleNodes.filter(
+        (n) => n.name.toLowerCase().includes(q) || n.host.toLowerCase().includes(q) || n.type.includes(q),
+      )
+  if (sortMode.value === 'latency')
+    return matching.sort((a, b) => (a.delay < 0 ? 1e9 : a.delay) - (b.delay < 0 ? 1e9 : b.delay))
+  if (sortMode.value === 'favorites')
+    return matching.sort((a, b) => Number(store.favorites.includes(b.tag)) - Number(store.favorites.includes(a.tag)))
   return matching
 })
 
@@ -159,8 +173,19 @@ function formatStack(n: any): string {
         <div>
           <h1 class="text-[15px] font-semibold text-white/90">Серверы</h1>
           <p class="mt-0.5 text-[12px] text-muted">
-            {{ store.activeProfile?.name || 'профиль не выбран' }} · {{ store.nodes.length }} узлов<span v-if="hiddenCount"> · {{ hiddenCount }} скрыто</span>
-            <button v-if="store.activeProfile" class="ml-1 text-[11px] text-white/40 hover:text-white" title="Переименовать профиль" @click="renameActiveProfile">Переименовать</button>
+            {{ store.activeProfile?.name || 'профиль не выбран' }} · {{ store.nodes.length }} узлов<span
+              v-if="hiddenCount"
+            >
+              · {{ hiddenCount }} скрыто</span
+            >
+            <button
+              v-if="store.activeProfile"
+              class="ml-1 text-[11px] text-white/40 hover:text-white"
+              title="Переименовать профиль"
+              @click="renameActiveProfile"
+            >
+              Переименовать
+            </button>
             <span v-if="store.activeProfile?.rules?.length"> · {{ store.activeProfile.rules.length }} правил</span>
           </p>
           <div v-if="limit" class="mt-2 flex items-center gap-2.5">
@@ -256,7 +281,12 @@ function formatStack(n: any): string {
         >
           {{ showHidden ? 'Скрытые' : `Скрытые · ${hiddenCount}` }}
         </button>
-        <StyledSelect v-model="sortMode" :options="sortModeOptions" aria-label="Сортировка серверов" class="w-[116px]" />
+        <StyledSelect
+          v-model="sortMode"
+          :options="sortModeOptions"
+          aria-label="Сортировка серверов"
+          class="w-[116px]"
+        />
         <button
           v-if="store.activeProfile?.subUrl"
           class="rounded-lg border border-line px-3 py-2 text-[12px] text-muted transition-colors hover:border-brand/50 hover:text-white disabled:opacity-40"
@@ -276,8 +306,20 @@ function formatStack(n: any): string {
       </div>
 
       <div v-if="!filtered.length" class="mt-10 rounded-xl border border-dashed border-line py-12 text-center">
-        <p class="text-[13px] text-muted">{{ store.nodes.length ? (showHidden ? 'Скрытых серверов не найдено' : 'Все серверы скрыты или не найдены') : 'Пока пусто' }}</p>
-        <button v-if="!store.nodes.length" class="mt-3 text-[12.5px] text-lilac hover:underline" @click="showImport = true">
+        <p class="text-[13px] text-muted">
+          {{
+            store.nodes.length
+              ? showHidden
+                ? 'Скрытых серверов не найдено'
+                : 'Все серверы скрыты или не найдены'
+              : 'Пока пусто'
+          }}
+        </p>
+        <button
+          v-if="!store.nodes.length"
+          class="mt-3 text-[12.5px] text-lilac hover:underline"
+          @click="showImport = true"
+        >
           Добавить подписку или конфиги
         </button>
       </div>
@@ -285,42 +327,66 @@ function formatStack(n: any): string {
       <ul v-else class="mt-3 space-y-1.5">
         <li v-for="n in filtered" :key="n.tag">
           <div class="flex items-center rounded-2xl border border-white/[0.07] bg-white/[0.03] pr-3">
-          <button
-            class="group flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left transition-colors"
-            :class="
-              n.tag === store.state.activeNode
-                ? 'border-white/20 bg-white/[0.09]'
-                : 'border-white/[0.07] bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.06]'
-            "
-            @click="pick(n.tag)"
-          >
-            <img
-              :src="`https://flagcdn.com/w40/${detectCountryCode(n.name, (n as any).country)}.png`"
-              class="h-4 w-6 shrink-0 rounded-[4px] object-cover"
-              alt=""
-            />
-            <span class="min-w-0 flex-1">
-              <span class="flex items-center gap-2">
-                <span class="truncate text-[13px] font-medium text-white/95">{{ cleanNodeName(n.name) }}</span>
-                <span class="shrink-0 rounded-full border border-white/[0.08] bg-black/40 px-2 py-0.5 text-[10px] font-medium text-white/55">
-                  {{ formatStack(n) }}
+            <button
+              class="group flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left transition-colors"
+              :class="
+                n.tag === store.state.activeNode
+                  ? 'border-white/20 bg-white/[0.09]'
+                  : 'border-white/[0.07] bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.06]'
+              "
+              @click="pick(n.tag)"
+            >
+              <img
+                :src="`https://flagcdn.com/w40/${detectCountryCode(n.name, (n as any).country)}.png`"
+                class="h-4 w-6 shrink-0 rounded-[4px] object-cover"
+                alt=""
+              />
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-2">
+                  <span class="truncate text-[13px] font-medium text-white/95">{{ cleanNodeName(n.name) }}</span>
+                  <span
+                    class="shrink-0 rounded-full border border-white/[0.08] bg-black/40 px-2 py-0.5 text-[10px] font-medium text-white/55"
+                  >
+                    {{ formatStack(n) }}
+                  </span>
                 </span>
               </span>
-            </span>
-            <span class="shrink-0 text-[12px] tabular-nums" :class="delayTone(n.delay)">
-              {{ delayLabel(n.delay) }}
-            </span>
-          </button>
-          <button class="px-2 py-2 text-lg" :class="store.favorites.includes(n.tag) ? 'text-amber-300' : 'text-white/30 hover:text-amber-200'" :aria-label="store.favorites.includes(n.tag) ? 'Убрать из избранного' : 'В избранное'" @click.stop="store.toggleFavorite(n.tag)">{{ store.favorites.includes(n.tag) ? '★' : '☆' }}</button>
-          <button
-            class="flex h-8 w-8 items-center justify-center rounded-lg text-white/35 transition-colors hover:bg-white/[0.07] hover:text-white/80"
-            :aria-label="showHidden ? 'Вернуть сервер в список' : 'Скрыть сервер'"
-            :title="showHidden ? 'Вернуть сервер в список' : 'Скрыть сервер'"
-            @click.stop="toggleNodeHidden(n.tag)"
-          >
-            <svg v-if="!showHidden" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 2l12 12M6.6 6.6a2 2 0 0 0 2.8 2.8M4.2 4.2C2.8 5.1 1.8 6.4 1 8c1.4 2.8 3.8 4.5 7 4.5 1 0 1.9-.2 2.7-.5M6.2 3.7c.6-.1 1.2-.2 1.8-.2 3.2 0 5.6 1.7 7 4.5-.4.8-.9 1.5-1.5 2.1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <svg v-else width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1 8s2.4-4.5 7-4.5S15 8 15 8s-2.4 4.5-7 4.5S1 8 1 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
-          </button>
+              <span class="shrink-0 text-[12px] tabular-nums" :class="delayTone(n.delay)">
+                {{ delayLabel(n.delay) }}
+              </span>
+            </button>
+            <button
+              class="px-2 py-2 text-lg"
+              :class="store.favorites.includes(n.tag) ? 'text-amber-300' : 'text-white/30 hover:text-amber-200'"
+              :aria-label="store.favorites.includes(n.tag) ? 'Убрать из избранного' : 'В избранное'"
+              @click.stop="store.toggleFavorite(n.tag)"
+            >
+              {{ store.favorites.includes(n.tag) ? '★' : '☆' }}
+            </button>
+            <button
+              class="flex h-8 w-8 items-center justify-center rounded-lg text-white/35 transition-colors hover:bg-white/[0.07] hover:text-white/80"
+              :aria-label="showHidden ? 'Вернуть сервер в список' : 'Скрыть сервер'"
+              :title="showHidden ? 'Вернуть сервер в список' : 'Скрыть сервер'"
+              @click.stop="toggleNodeHidden(n.tag)"
+            >
+              <svg v-if="!showHidden" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2 2l12 12M6.6 6.6a2 2 0 0 0 2.8 2.8M4.2 4.2C2.8 5.1 1.8 6.4 1 8c1.4 2.8 3.8 4.5 7 4.5 1 0 1.9-.2 2.7-.5M6.2 3.7c.6-.1 1.2-.2 1.8-.2 3.2 0 5.6 1.7 7 4.5-.4.8-.9 1.5-1.5 2.1"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <svg v-else width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M1 8s2.4-4.5 7-4.5S15 8 15 8s-2.4 4.5-7 4.5S1 8 1 8Z"
+                  stroke="currentColor"
+                  stroke-width="1.2"
+                />
+                <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2" />
+              </svg>
+            </button>
           </div>
         </li>
       </ul>

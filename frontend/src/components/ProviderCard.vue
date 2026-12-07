@@ -22,7 +22,7 @@ function safeHttpUrl(raw?: string): URL | null {
 const website = computed(() => safeHttpUrl(props.profile.webPage))
 const subscription = computed(() => safeHttpUrl(props.profile.subUrl))
 const providerHost = computed(() => website.value?.host || subscription.value?.host || '')
-const logoURL = computed(() => logoFailed.value ? '' : logoDataURI.value)
+const logoURL = computed(() => (logoFailed.value ? '' : logoDataURI.value))
 const supportURL = computed(() => safeHttpUrl(props.profile.supportUrl))
 const isTelegram = computed(() => {
   const host = supportURL.value?.hostname.toLowerCase()
@@ -49,7 +49,13 @@ async function loadProviderLogo() {
   }
 }
 
-watch(() => [props.profile.id, props.profile.webPage, props.profile.subUrl], () => { void loadProviderLogo() }, { immediate: true })
+watch(
+  () => [props.profile.id, props.profile.webPage, props.profile.subUrl],
+  () => {
+    void loadProviderLogo()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -85,7 +91,8 @@ watch(() => [props.profile.id, props.profile.webPage, props.profile.subUrl], () 
           rel="noreferrer"
           referrerpolicy="no-referrer"
           class="truncate text-[10.5px] text-white/40 hover:text-white/70"
-        >{{ providerHost }}</a>
+          >{{ providerHost }}</a
+        >
         <span v-else-if="providerHost" class="truncate text-[10.5px] text-white/40">{{ providerHost }}</span>
       </div>
 
@@ -102,7 +109,9 @@ watch(() => [props.profile.id, props.profile.webPage, props.profile.subUrl], () 
         class="mt-1 inline-flex items-center gap-1 text-[10.5px] text-sky-300/90 transition-colors hover:text-sky-200"
       >
         <svg v-if="isTelegram" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M21.4 4.6 18.2 20c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L5.6 13.6.7 12c-1.1-.3-1.1-1.1.2-1.6L20 2.9c.9-.3 1.7.2 1.4 1.7Z" />
+          <path
+            d="M21.4 4.6 18.2 20c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L5.6 13.6.7 12c-1.1-.3-1.1-1.1.2-1.6L20 2.9c.9-.3 1.7.2 1.4 1.7Z"
+          />
         </svg>
         <span>{{ isTelegram ? 'Telegram' : 'Поддержка провайдера' }}</span>
       </a>

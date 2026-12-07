@@ -54,9 +54,7 @@ function close() {
         <div class="flex items-start justify-between">
           <div>
             <h2 class="text-[15px] font-semibold text-white/90">Добавить подписку</h2>
-            <p class="mt-0.5 text-[12px] text-muted">
-              ссылка подписки, happ://crypt… или отдельные конфиги
-            </p>
+            <p class="mt-0.5 text-[12px] text-muted">ссылка подписки, happ://crypt… или отдельные конфиги</p>
           </div>
           <button class="text-muted transition-colors hover:text-white" @click="close">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">

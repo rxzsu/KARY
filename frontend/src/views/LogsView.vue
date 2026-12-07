@@ -23,7 +23,9 @@ async function exportLogs() {
     exportMessage.value = String(e?.message ?? 'Не удалось сохранить логи')
   } finally {
     exporting.value = false
-    setTimeout(() => { exportMessage.value = '' }, 3500)
+    setTimeout(() => {
+      exportMessage.value = ''
+    }, 3500)
   }
 }
 
@@ -50,7 +52,9 @@ const tone = (l: string) =>
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-[17px] font-semibold tracking-tight text-white/95">Логи ядра</h1>
-        <p class="mt-0.5 text-[12px] text-white/45">sing-box {{ store.state.coreVersion }} · {{ store.logs.length }} строк</p>
+        <p class="mt-0.5 text-[12px] text-white/45">
+          sing-box {{ store.state.coreVersion }} · {{ store.logs.length }} строк
+        </p>
       </div>
       <div class="flex items-center gap-2">
         <span v-if="exportMessage" class="text-[11px] text-white/55">{{ exportMessage }}</span>
@@ -61,13 +65,19 @@ const tone = (l: string) =>
           @click="exportLogs"
         >
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 2.5v7m0 0 2.5-2.5M8 9.5 5.5 7M3 10.5v2A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+            <path
+              d="M8 2.5v7m0 0 2.5-2.5M8 9.5 5.5 7M3 10.5v2A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-2"
+              stroke="currentColor"
+              stroke-width="1.3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
           {{ exporting ? 'сохранение…' : 'скачать логи' }}
         </button>
         <div class="relative flex gap-1 rounded-xl bg-black/40 p-1">
           <button
-            v-for="l in (['all', 'info', 'warn', 'error'] as const)"
+            v-for="l in ['all', 'info', 'warn', 'error'] as const"
             :key="l"
             class="relative z-10 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors"
             :class="level === l ? 'text-[#050506]' : 'text-white/55 hover:text-white'"
@@ -89,10 +99,18 @@ const tone = (l: string) =>
         >
           <span
             class="flex h-4 w-4 items-center justify-center rounded-[5px] border transition-colors"
-            :class="autoscroll ? 'border-white bg-white text-[#050506]' : 'border-white/25 bg-black/40 text-transparent'"
+            :class="
+              autoscroll ? 'border-white bg-white text-[#050506]' : 'border-white/25 bg-black/40 text-transparent'
+            "
           >
             <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-              <path d="M2.5 6.2 5 8.7 9.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              <path
+                d="M2.5 6.2 5 8.7 9.5 3.5"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
           </span>
           <span>автоскролл</span>

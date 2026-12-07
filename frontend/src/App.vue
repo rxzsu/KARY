@@ -76,6 +76,11 @@ function closeCtx() {
   ctxMenu.value = null
 }
 
+function goTab(tab: typeof store.tab) {
+  store.tab = tab
+  closeCtx()
+}
+
 function copySelection() {
   const sel = window.getSelection()?.toString()
   if (sel) void navigator.clipboard.writeText(sel)
@@ -188,19 +193,19 @@ onBeforeUnmount(() => {
       <div class="my-1 border-t border-white/[0.07]" />
       <button
         class="flex w-full items-center rounded-xl px-3 py-1.5 text-left transition hover:bg-white/[0.08]"
-        @click="store.tab = 'home'; closeCtx()"
+        @click="goTab('home')"
       >
         Главная
       </button>
       <button
         class="flex w-full items-center rounded-xl px-3 py-1.5 text-left transition hover:bg-white/[0.08]"
-        @click="store.tab = 'servers'; closeCtx()"
+        @click="goTab('servers')"
       >
         Серверы
       </button>
       <button
         class="flex w-full items-center rounded-xl px-3 py-1.5 text-left transition hover:bg-white/[0.08]"
-        @click="store.tab = 'settings'; closeCtx()"
+        @click="goTab('settings')"
       >
         Настройки
       </button>
@@ -213,7 +218,9 @@ onBeforeUnmount(() => {
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-6 backdrop-blur-lg"
         @click.self="!updating && (updateInfo = null)"
       >
-        <div class="w-full max-w-[420px] rounded-[28px] border border-white/[0.14] bg-gradient-to-b from-[#14141b]/95 to-[#09090d]/95 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.05] backdrop-blur-2xl">
+        <div
+          class="w-full max-w-[420px] rounded-[28px] border border-white/[0.14] bg-gradient-to-b from-[#14141b]/95 to-[#09090d]/95 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.05] backdrop-blur-2xl"
+        >
           <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3.5">
               <img src="/logo.png" alt="KARY" class="h-11 w-11 rounded-2xl shadow-lg ring-1 ring-white/15" />
@@ -221,9 +228,7 @@ onBeforeUnmount(() => {
                 <span
                   class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
                   :class="
-                    updateInfo.prerelease
-                      ? 'bg-amber-400/15 text-amber-300'
-                      : 'bg-emerald-400/15 text-emerald-300'
+                    updateInfo.prerelease ? 'bg-amber-400/15 text-amber-300' : 'bg-emerald-400/15 text-emerald-300'
                   "
                 >
                   {{ updateInfo.prerelease ? 'Бета-версия' : 'Новое обновление' }}
@@ -257,11 +262,19 @@ onBeforeUnmount(() => {
             @click="openReleaseOnGitHub"
           >
             <svg viewBox="0 0 24 24" class="h-4 w-4 fill-current" aria-hidden="true">
-              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2.1c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 .1.5 2.4 3.9 1.7.1-.7.4-1.2.8-1.5-2.8-.3-5.7-1.4-5.7-6.2 0-1.4.5-2.5 1.2-3.4-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.3 1.3.9-.3 1.8-.4 2.8-.4s1.9.1 2.8.4c2.3-1.6 3.3-1.3 3.3-1.3.6 1.7.2 3 .1 3.3.8.9 1.2 2 1.2 3.4 0 4.8-2.9 5.9-5.7 6.2.4.3.8 1 .8 2v3c0 .3.2.7.8.6C20.7 21.4 24 17.1 24 12 24 5.65 18.35.5 12 .5Z" />
+              <path
+                d="M12 .5C5.65.5.5 5.65.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2.1c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 .1.5 2.4 3.9 1.7.1-.7.4-1.2.8-1.5-2.8-.3-5.7-1.4-5.7-6.2 0-1.4.5-2.5 1.2-3.4-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.3 1.3.9-.3 1.8-.4 2.8-.4s1.9.1 2.8.4c2.3-1.6 3.3-1.3 3.3-1.3.6 1.7.2 3 .1 3.3.8.9 1.2 2 1.2 3.4 0 4.8-2.9 5.9-5.7 6.2.4.3.8 1 .8 2v3c0 .3.2.7.8.6C20.7 21.4 24 17.1 24 12 24 5.65 18.35.5 12 .5Z"
+              />
             </svg>
             <span>Посмотреть на GitHub</span>
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M6 3h7v7M13 3 6.5 9.5M11 9v3.5a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5v-7a.5.5 0 0 1 .5-.5H7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+              <path
+                d="M6 3h7v7M13 3 6.5 9.5M11 9v3.5a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5v-7a.5.5 0 0 1 .5-.5H7"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
           </button>
 
@@ -328,7 +341,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .welcome-exit-leave-active {
-  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .welcome-exit-leave-to {
@@ -338,7 +353,9 @@ onBeforeUnmount(() => {
 
 .notice-enter-active,
 .notice-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
 }
 
 .notice-enter-from,
@@ -373,17 +390,55 @@ onBeforeUnmount(() => {
   padding-left: 1.25rem;
 }
 
-.update-notes :deep(ul) { list-style: disc; }
-.update-notes :deep(ol) { list-style: decimal; }
-.update-notes :deep(li) { padding-left: 0.15rem; }
-.update-notes :deep(li + li) { margin-top: 0.2rem; }
-.update-notes :deep(strong) { color: rgba(255, 255, 255, 0.95); font-weight: 650; }
-.update-notes :deep(em) { font-style: italic; }
-.update-notes :deep(del) { opacity: 0.65; }
-.update-notes :deep(a) { color: #93c5fd; text-decoration: underline; text-underline-offset: 2px; }
-.update-notes :deep(a:hover) { color: #bfdbfe; }
-.update-notes :deep(code) { border-radius: 0.3rem; background: rgba(255,255,255,0.08); padding: 0.08rem 0.28rem; font-size: 0.92em; }
-.update-notes :deep(pre) { overflow-x: auto; margin: 0.5rem 0; border-radius: 0.5rem; background: rgba(255,255,255,0.06); padding: 0.6rem; }
-.update-notes :deep(pre code) { background: transparent; padding: 0; }
-.update-notes :deep(hr) { margin: 0.65rem 0; border-color: rgba(255,255,255,0.1); }
+.update-notes :deep(ul) {
+  list-style: disc;
+}
+.update-notes :deep(ol) {
+  list-style: decimal;
+}
+.update-notes :deep(li) {
+  padding-left: 0.15rem;
+}
+.update-notes :deep(li + li) {
+  margin-top: 0.2rem;
+}
+.update-notes :deep(strong) {
+  color: rgba(255, 255, 255, 0.95);
+  font-weight: 650;
+}
+.update-notes :deep(em) {
+  font-style: italic;
+}
+.update-notes :deep(del) {
+  opacity: 0.65;
+}
+.update-notes :deep(a) {
+  color: #93c5fd;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.update-notes :deep(a:hover) {
+  color: #bfdbfe;
+}
+.update-notes :deep(code) {
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.08rem 0.28rem;
+  font-size: 0.92em;
+}
+.update-notes :deep(pre) {
+  overflow-x: auto;
+  margin: 0.5rem 0;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.6rem;
+}
+.update-notes :deep(pre code) {
+  background: transparent;
+  padding: 0;
+}
+.update-notes :deep(hr) {
+  margin: 0.65rem 0;
+  border-color: rgba(255, 255, 255, 0.1);
+}
 </style>

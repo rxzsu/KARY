@@ -279,7 +279,9 @@ function formatStack(n: any): string {
       <!-- Левая колонка: статус, кнопка подключения и метрики -->
       <div class="flex min-h-0 flex-col justify-between">
         <div class="flex items-center justify-between">
-          <div class="relative flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1 backdrop-blur-xl">
+          <div
+            class="relative flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1 backdrop-blur-xl"
+          >
             <button
               v-for="m in [
                 { id: false, label: 'Прокси' },
@@ -306,12 +308,18 @@ function formatStack(n: any): string {
               class="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11.5px] text-white/70 backdrop-blur-xl"
             >
               <img
-                v-if="detectCountryCode(node.name, (node as any).country) && detectCountryCode(node.name, (node as any).country) !== 'auto'"
+                v-if="
+                  detectCountryCode(node.name, (node as any).country) &&
+                  detectCountryCode(node.name, (node as any).country) !== 'auto'
+                "
                 :src="`https://flagcdn.com/w40/${detectCountryCode(node.name, (node as any).country)}.png`"
                 class="h-3.5 w-5 rounded-[3px] object-cover"
                 alt=""
               />
-              <span>{{ cleanNodeName(node.name) }} · <span :class="delayTone(node.delay)">{{ delayLabel(node.delay) }}</span></span>
+              <span
+                >{{ cleanNodeName(node.name) }} ·
+                <span :class="delayTone(node.delay)">{{ delayLabel(node.delay) }}</span></span
+              >
             </div>
             <button
               class="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 backdrop-blur-xl transition hover:border-white/25 hover:text-white"
@@ -346,9 +354,24 @@ function formatStack(n: any): string {
             Обновить
           </button>
         </div>
-        <div v-if="store.state.lastError || store.error" class="mt-3 flex items-start justify-between gap-3 rounded-2xl border border-rose-400/25 bg-rose-400/10 px-4 py-2.5">
-          <div class="min-w-0"><div class="text-[11px] font-semibold text-rose-200">{{ store.running ? 'Подключено с предупреждением' : 'Не удалось подключиться' }}</div><p class="mt-0.5 break-words text-[11px] text-rose-100/70">{{ store.state.lastError || store.error }}</p></div>
-          <button v-if="!store.running" class="shrink-0 rounded-full bg-rose-300/15 px-3 py-1 text-[11px] text-rose-100 hover:bg-rose-300/25" :disabled="store.busy" @click="store.toggle()">Повторить</button>
+        <div
+          v-if="store.state.lastError || store.error"
+          class="mt-3 flex items-start justify-between gap-3 rounded-2xl border border-rose-400/25 bg-rose-400/10 px-4 py-2.5"
+        >
+          <div class="min-w-0">
+            <div class="text-[11px] font-semibold text-rose-200">
+              {{ store.running ? 'Подключено с предупреждением' : 'Не удалось подключиться' }}
+            </div>
+            <p class="mt-0.5 break-words text-[11px] text-rose-100/70">{{ store.state.lastError || store.error }}</p>
+          </div>
+          <button
+            v-if="!store.running"
+            class="shrink-0 rounded-full bg-rose-300/15 px-3 py-1 text-[11px] text-rose-100 hover:bg-rose-300/25"
+            :disabled="store.busy"
+            @click="store.toggle()"
+          >
+            Повторить
+          </button>
         </div>
 
         <!-- Центральная кнопка подключения в стиле iOS -->
@@ -378,7 +401,13 @@ function formatStack(n: any): string {
               :disabled="store.busy"
               @click="store.toggle()"
             >
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" class="mb-2.5 transition-transform duration-300 group-hover:scale-105">
+              <svg
+                width="30"
+                height="30"
+                viewBox="0 0 24 24"
+                fill="none"
+                class="mb-2.5 transition-transform duration-300 group-hover:scale-105"
+              >
                 <path
                   d="M12 3v8M18.36 6.64a9 9 0 1 1-12.73 0"
                   stroke="currentColor"
@@ -387,13 +416,7 @@ function formatStack(n: any): string {
                 />
               </svg>
               <span class="text-[14.5px] font-semibold tracking-tight">
-                {{
-                  store.connecting
-                    ? 'Подключение…'
-                    : store.running
-                      ? 'Отключить'
-                      : 'Подключить'
-                }}
+                {{ store.connecting ? 'Подключение…' : store.running ? 'Отключить' : 'Подключить' }}
               </span>
             </button>
           </div>
@@ -406,10 +429,10 @@ function formatStack(n: any): string {
               store.serverSwitching
                 ? 'Сервер сменился · переподключаемся…'
                 : store.state.networkStatus === 'online'
-                ? 'Связь с VPN-сервером есть'
-                : store.state.networkStatus === 'offline'
-                  ? 'Нет связи с VPN-сервером · повторяем проверку'
-                  : 'Проверяем связь с VPN-сервером…'
+                  ? 'Связь с VPN-сервером есть'
+                  : store.state.networkStatus === 'offline'
+                    ? 'Нет связи с VPN-сервером · повторяем проверку'
+                    : 'Проверяем связь с VPN-сервером…'
             }}
           </p>
         </div>
@@ -437,7 +460,9 @@ function formatStack(n: any): string {
         </div>
 
         <!-- Кнопка открытия проверки IP и спидтеста -->
-        <div class="mx-auto mt-2.5 flex w-full max-w-[540px] items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-2.5 backdrop-blur-xl">
+        <div
+          class="mx-auto mt-2.5 flex w-full max-w-[540px] items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-2.5 backdrop-blur-xl"
+        >
           <div class="flex min-w-0 items-center gap-2.5">
             <img
               v-if="ipInfo?.countryCode"
@@ -503,7 +528,12 @@ function formatStack(n: any): string {
             >
               <svg v-if="pinging" width="12" height="12" viewBox="0 0 16 16" fill="none" class="animate-spin">
                 <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.25" />
-                <path d="M13.5 8a5.5 5.5 0 0 0-5.5-5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                <path
+                  d="M13.5 8a5.5 5.5 0 0 0-5.5-5.5"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                />
               </svg>
               <svg v-else width="12" height="12" viewBox="0 0 16 16" fill="none">
                 <path
@@ -596,7 +626,8 @@ function formatStack(n: any): string {
               <span
                 v-if="detectCountryCode(n.name, (n as any).country) === 'auto'"
                 class="flex h-4 w-5 shrink-0 items-center justify-center text-[13px]"
-              >🚀</span>
+                >🚀</span
+              >
               <img
                 v-else-if="detectCountryCode(n.name, (n as any).country)"
                 :src="`https://flagcdn.com/w40/${detectCountryCode(n.name, (n as any).country)}.png`"
@@ -665,7 +696,9 @@ function formatStack(n: any): string {
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-md"
         @click.self="showAdminModal = false"
       >
-        <div class="w-full max-w-[380px] rounded-[26px] border border-white/12 bg-[#0c0c10]/95 p-5 shadow-2xl backdrop-blur-2xl">
+        <div
+          class="w-full max-w-[380px] rounded-[26px] border border-white/12 bg-[#0c0c10]/95 p-5 shadow-2xl backdrop-blur-2xl"
+        >
           <h3 class="text-[15.5px] font-semibold text-white">Нужны права администратора</h3>
           <p class="mt-2 text-[12.5px] leading-relaxed text-white/60">
             Для работы TUN-режима (системного VPN) требуется запустить KARY от имени администратора.
@@ -695,18 +728,16 @@ function formatStack(n: any): string {
         class="absolute inset-0 z-40 flex items-center justify-center bg-black/60 p-6 backdrop-blur-lg"
         @click.self="showNetModal = false"
       >
-        <div class="w-full max-w-[430px] rounded-[28px] border border-white/[0.12] bg-gradient-to-b from-[#131319]/95 to-[#09090c]/95 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.05] backdrop-blur-2xl">
+        <div
+          class="w-full max-w-[430px] rounded-[28px] border border-white/[0.12] bg-gradient-to-b from-[#131319]/95 to-[#09090c]/95 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.05] backdrop-blur-2xl"
+        >
           <div class="flex items-start justify-between pb-5">
             <div>
               <div class="flex items-center gap-2.5">
                 <h3 class="text-[16px] font-semibold tracking-tight text-white">Проверка сети</h3>
                 <span
                   class="rounded-full px-2.5 py-0.5 text-[10.5px] font-medium"
-                  :class="
-                    store.running
-                      ? 'bg-emerald-400/15 text-emerald-300'
-                      : 'bg-white/[0.07] text-white/55'
-                  "
+                  :class="store.running ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.07] text-white/55'"
                 >
                   {{ store.running ? 'Через VPN' : 'Напрямую' }}
                 </span>
@@ -761,7 +792,9 @@ function formatStack(n: any): string {
           <!-- Блок Спидтеста в стиле Speedtest Ookla -->
           <div class="mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4">
             <div class="flex items-center justify-between">
-              <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Скорость соединения</span>
+              <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40"
+                >Скорость соединения</span
+              >
               <button
                 class="rounded-full bg-white px-3.5 py-1 text-[11px] font-semibold text-[#050506] shadow-sm transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-50"
                 :disabled="testingSpeed"
@@ -813,7 +846,9 @@ function formatStack(n: any): string {
                 <span class="text-[32px] font-semibold tabular-nums leading-none tracking-tight text-white">
                   {{ speedRan ? speed.download.toFixed(1) : '0.0' }}
                 </span>
-                <span class="mt-1 text-[10px] font-medium uppercase tracking-wider text-white/40">Загрузка · Мбит/с</span>
+                <span class="mt-1 text-[10px] font-medium uppercase tracking-wider text-white/40"
+                  >Загрузка · Мбит/с</span
+                >
               </div>
             </div>
 
@@ -863,11 +898,10 @@ function formatStack(n: any): string {
 
     <!-- Верхняя gooey-пилюля при обновлении или пинге (не блокирует интерфейс) -->
     <Transition name="fade">
-      <div
-        v-if="refreshing || pinging"
-        class="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2"
-      >
-        <div class="flex items-center gap-3 rounded-full border border-white/12 bg-[#0a0a0d]/85 px-4 py-1.5 shadow-xl backdrop-blur-2xl">
+      <div v-if="refreshing || pinging" class="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2">
+        <div
+          class="flex items-center gap-3 rounded-full border border-white/12 bg-[#0a0a0d]/85 px-4 py-1.5 shadow-xl backdrop-blur-2xl"
+        >
           <svg class="h-6 w-14" viewBox="0 0 120 44">
             <defs>
               <filter id="kary-gooey">

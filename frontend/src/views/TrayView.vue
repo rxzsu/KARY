@@ -22,6 +22,11 @@ function quitApp() {
 async function toggleProxy() {
   await store.saveSettings({ systemProxy: !store.settings.systemProxy })
 }
+
+function chooseNode(tag: string) {
+  store.selectNode(tag)
+  pickServer.value = false
+}
 </script>
 
 <template>
@@ -58,7 +63,7 @@ async function toggleProxy() {
           :key="n.tag"
           class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] transition"
           :class="n.tag === node?.tag ? 'bg-white/12 text-white' : 'text-white/75 hover:bg-white/[0.06]'"
-          @click="store.selectNode(n.tag); pickServer = false"
+          @click="chooseNode(n.tag)"
         >
           <span class="truncate">{{ cleanName(n.name) }}</span>
           <span v-if="n.tag === node?.tag" class="ml-2 text-emerald-400">✓</span>

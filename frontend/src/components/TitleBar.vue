@@ -25,9 +25,7 @@ function detectCountryCode(name: string, country?: string): string {
   return ''
 }
 
-const countryCode = computed(() =>
-  node.value ? detectCountryCode(node.value.name, (node.value as any).country) : '',
-)
+const countryCode = computed(() => (node.value ? detectCountryCode(node.value.name, (node.value as any).country) : ''))
 
 function minimise() {
   CoreService.WindowMinimise()
@@ -41,7 +39,9 @@ function close() {
 </script>
 
 <template>
-  <header class="drag grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-white/[0.05] bg-black/30 pl-4 pr-2 backdrop-blur-xl">
+  <header
+    class="drag grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-white/[0.05] bg-black/30 pl-4 pr-2 backdrop-blur-xl"
+  >
     <div class="flex items-center gap-2">
       <span class="text-[12px] font-semibold tracking-[0.22em] text-white/80">KARY</span>
     </div>

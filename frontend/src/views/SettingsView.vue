@@ -135,9 +135,7 @@ const ruleTarget = ref('direct')
 const processSuggestionsOpen = ref(false)
 const processSuggestions = computed(() => {
   const query = ruleValue.value.trim().toLowerCase()
-  return processNames.value
-    .filter((name) => !query || name.toLowerCase().includes(query))
-    .slice(0, 8)
+  return processNames.value.filter((name) => !query || name.toLowerCase().includes(query)).slice(0, 8)
 })
 
 function chooseProcessSuggestion(name: string) {
@@ -209,9 +207,15 @@ async function exportProfiles() {
   try {
     const data = await CoreService.ExportProfiles()
     const blob = new Blob([data], { type: 'application/json' })
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kary-profiles.json'; a.click(); URL.revokeObjectURL(a.href)
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'kary-profiles.json'
+    a.click()
+    URL.revokeObjectURL(a.href)
     profileTransferStatus.value = 'Профили экспортированы. Ссылки и ключи доступа в файл не включены.'
-  } catch (e: any) { profileTransferStatus.value = String(e?.message ?? e) }
+  } catch (e: any) {
+    profileTransferStatus.value = String(e?.message ?? e)
+  }
 }
 async function importProfiles(event: Event) {
   const input = event.target as HTMLInputElement
@@ -221,8 +225,11 @@ async function importProfiles(event: Event) {
     const count = await CoreService.ImportProfiles(await file.text())
     await store.refreshAll()
     profileTransferStatus.value = `Импортировано профилей: ${count}`
-  } catch (e: any) { profileTransferStatus.value = String(e?.message ?? e) }
-  finally { input.value = '' }
+  } catch (e: any) {
+    profileTransferStatus.value = String(e?.message ?? e)
+  } finally {
+    input.value = ''
+  }
 }
 
 function removeRule(idx: number) {
@@ -364,7 +371,13 @@ async function save() {
             @click="section = 'menu'"
           >
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <path d="m10 3-5 5 5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path
+                d="m10 3-5 5 5 5"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
           </button>
           <div class="min-w-0">
@@ -378,11 +391,7 @@ async function save() {
         </div>
         <button
           class="flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-semibold transition-all duration-300 active:scale-[0.97]"
-          :class="
-            saved && !failed
-              ? 'bg-emerald-500 text-white'
-              : 'bg-white text-[#050506] hover:bg-white/90'
-          "
+          :class="saved && !failed ? 'bg-emerald-500 text-white' : 'bg-white text-[#050506] hover:bg-white/90'"
           @click="save"
         >
           <svg v-if="saved && !failed" width="13" height="13" viewBox="0 0 16 16" fill="none">
@@ -401,11 +410,7 @@ async function save() {
         </button>
       </div>
 
-      <p
-        v-if="saved"
-        class="mt-3 text-right text-[11.5px]"
-        :class="failed ? 'text-red-400' : 'text-emerald-400'"
-      >
+      <p v-if="saved" class="mt-3 text-right text-[11.5px]" :class="failed ? 'text-red-400' : 'text-emerald-400'">
         {{ saved }}
       </p>
 
@@ -416,9 +421,17 @@ async function save() {
           class="flex w-full items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-left transition-all duration-200 hover:border-white/20 hover:bg-white/[0.06] active:scale-[0.99]"
           @click="section = s.id"
         >
-          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40 text-white/70">
+          <span
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/40 text-white/70"
+          >
             <svg width="17" height="17" viewBox="0 0 20 20" fill="none">
-              <path :d="s.icon" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+              <path
+                :d="s.icon"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
             </svg>
           </span>
           <span class="min-w-0 flex-1">
@@ -426,7 +439,13 @@ async function save() {
             <span class="mt-0.5 block truncate text-[11.5px] text-white/45">{{ s.hint }}</span>
           </span>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" class="shrink-0 text-white/30">
-            <path d="m6 3 5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            <path
+              d="m6 3 5 5-5 5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
         </button>
       </div>
@@ -434,11 +453,15 @@ async function save() {
       <!-- Сеть -->
       <div v-if="section === 'network'" class="mt-6">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Сеть</div>
-        <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+        <div
+          class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]"
+        >
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
               <div class="text-[13px] font-medium text-white/90">Системный прокси</div>
-              <div class="mt-0.5 text-[11.5px] text-white/45">прописывать 127.0.0.1:{{ mixedPort }} при подключении</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">
+                прописывать 127.0.0.1:{{ mixedPort }} при подключении
+              </div>
             </div>
             <button
               class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
@@ -468,7 +491,9 @@ async function save() {
             <div class="flex items-center justify-between gap-4">
               <div>
                 <div class="text-[13px] font-medium text-white/90">TUN-режим (системный VPN)</div>
-                <div class="mt-0.5 text-[11.5px] text-white/45">заворачивает весь трафик ПК (игры, Discord); нужны права админа</div>
+                <div class="mt-0.5 text-[11.5px] text-white/45">
+                  заворачивает весь трафик ПК (игры, Discord); нужны права админа
+                </div>
               </div>
               <button
                 class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
@@ -545,7 +570,10 @@ async function save() {
                   :class="fakeIP ? 'bg-emerald-500' : 'bg-white/15'"
                   @click="fakeIP = !fakeIP"
                 >
-                  <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all duration-300" :class="fakeIP ? 'left-[22px]' : 'left-0.5'" />
+                  <span
+                    class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all duration-300"
+                    :class="fakeIP ? 'left-[22px]' : 'left-0.5'"
+                  />
                 </button>
               </div>
               <div class="flex items-center justify-between gap-4">
@@ -558,7 +586,10 @@ async function save() {
                   :class="splitDNS ? 'bg-emerald-500' : 'bg-white/15'"
                   @click="splitDNS = !splitDNS"
                 >
-                  <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all duration-300" :class="splitDNS ? 'left-[22px]' : 'left-0.5'" />
+                  <span
+                    class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all duration-300"
+                    :class="splitDNS ? 'left-[22px]' : 'left-0.5'"
+                  />
                 </button>
               </div>
             </div>
@@ -586,7 +617,9 @@ async function save() {
       <!-- Пинг -->
       <div v-if="section === 'ping'" class="mt-5">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Пинг</div>
-        <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+        <div
+          class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]"
+        >
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
               <div class="text-[13px] font-medium text-white/90">Метод проверки</div>
@@ -649,7 +682,10 @@ async function save() {
       <!-- Маршрутизация (Split Tunneling) -->
       <div v-if="section === 'routing'" class="mt-5">
         <div class="mb-2 flex items-center justify-between px-1">
-          <div><span class="text-[11px] font-medium text-white/45">Мастер правил маршрутизации</span><p class="mt-0.5 text-[10px] text-white/30">Выбери приложение или домен, затем направление трафика</p></div>
+          <div>
+            <span class="text-[11px] font-medium text-white/45">Мастер правил маршрутизации</span>
+            <p class="mt-0.5 text-[10px] text-white/30">Выбери приложение или домен, затем направление трафика</p>
+          </div>
           <div class="flex gap-1.5">
             <button
               class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[10.5px] text-white/65 transition hover:bg-white/[0.1] hover:text-white"
@@ -666,7 +702,14 @@ async function save() {
           </div>
         </div>
         <div class="mb-3 flex flex-wrap gap-1.5">
-          <button v-for="preset in routingPresets" :key="preset.title" class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] text-white/65 hover:bg-white/[0.1]" @click="addRoutingPreset(preset)">+ {{ preset.title }} · {{ preset.target === 'proxy' ? 'VPN' : 'напрямую' }}</button>
+          <button
+            v-for="preset in routingPresets"
+            :key="preset.title"
+            class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] text-white/65 hover:bg-white/[0.1]"
+            @click="addRoutingPreset(preset)"
+          >
+            + {{ preset.title }} · {{ preset.target === 'proxy' ? 'VPN' : 'напрямую' }}
+          </button>
         </div>
         <div class="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5">
           <div class="flex flex-wrap items-center gap-2">
@@ -716,7 +759,10 @@ async function save() {
             GEOIP и GEOSITE используют внешние rule-set из meta-rules-dat и загружаются при старте ядра.
           </p>
 
-          <div v-if="customRules.length" class="mt-3 divide-y divide-white/[0.06] rounded-xl border border-white/[0.06] bg-black/25">
+          <div
+            v-if="customRules.length"
+            class="mt-3 divide-y divide-white/[0.06] rounded-xl border border-white/[0.06] bg-black/25"
+          >
             <div
               v-for="(r, idx) in customRules"
               :key="idx"
@@ -729,7 +775,9 @@ async function save() {
               @dragend="dragIndex = null"
             >
               <div class="flex min-w-0 items-center gap-2">
-                <span class="cursor-grab text-[13px] leading-none text-white/25 hover:text-white/60" title="Перетащить">⠿</span>
+                <span class="cursor-grab text-[13px] leading-none text-white/25 hover:text-white/60" title="Перетащить"
+                  >⠿</span
+                >
                 <button
                   class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] transition hover:bg-white/[0.08]"
                   :class="r.disabled ? 'text-white/25' : 'text-emerald-300'"
@@ -741,14 +789,28 @@ async function save() {
                 <span class="shrink-0 rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/55">
                   {{ kindLabel(r.kind) }}
                 </span>
-                <span class="truncate font-medium text-white/90" :class="r.disabled ? 'line-through' : ''">{{ r.value }}</span>
+                <span class="truncate font-medium text-white/90" :class="r.disabled ? 'line-through' : ''">{{
+                  r.value
+                }}</span>
               </div>
               <div class="flex shrink-0 items-center gap-1.5">
                 <span class="rounded-full px-2 py-0.5 text-[10px] font-medium" :class="targetTone(r.target)">
                   {{ targetLabel(r.target) }}
                 </span>
-                <button class="flex h-5 w-5 items-center justify-center rounded text-[11px] text-white/30 transition hover:bg-white/[0.08] hover:text-white" title="Выше" @click="moveRule(idx, idx - 1)">↑</button>
-                <button class="flex h-5 w-5 items-center justify-center rounded text-[11px] text-white/30 transition hover:bg-white/[0.08] hover:text-white" title="Ниже" @click="moveRule(idx, idx + 1)">↓</button>
+                <button
+                  class="flex h-5 w-5 items-center justify-center rounded text-[11px] text-white/30 transition hover:bg-white/[0.08] hover:text-white"
+                  title="Выше"
+                  @click="moveRule(idx, idx - 1)"
+                >
+                  ↑
+                </button>
+                <button
+                  class="flex h-5 w-5 items-center justify-center rounded text-[11px] text-white/30 transition hover:bg-white/[0.08] hover:text-white"
+                  title="Ниже"
+                  @click="moveRule(idx, idx + 1)"
+                >
+                  ↓
+                </button>
                 <button
                   class="flex h-5 w-5 items-center justify-center rounded-full text-[11px] text-white/35 transition hover:bg-white/[0.08] hover:text-rose-400"
                   title="Удалить правило"
@@ -768,21 +830,43 @@ async function save() {
       <!-- Другое -->
       <div v-if="section === 'other'" class="mt-5">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">Другое</div>
-        <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
+        <div
+          class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]"
+        >
           <div class="px-4 py-3.5">
             <div class="text-[13px] font-medium text-white/90">Перенос профилей</div>
-            <p class="mt-0.5 text-[11px] text-white/45">Экспорт не включает URL подписок и ключи. Перед обновлением профиль автоматически сохраняется в backups.</p>
+            <p class="mt-0.5 text-[11px] text-white/45">
+              Экспорт не включает URL подписок и ключи. Перед обновлением профиль автоматически сохраняется в backups.
+            </p>
             <div class="mt-3 flex flex-wrap gap-2">
-              <button class="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/75 hover:bg-white/[0.06]" @click="exportProfiles">Экспортировать JSON</button>
-              <button class="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/75 hover:bg-white/[0.06]" @click="profileFile?.click()">Импортировать JSON</button>
-              <input ref="profileFile" type="file" accept="application/json,.json" class="hidden" @change="importProfiles" />
+              <button
+                class="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/75 hover:bg-white/[0.06]"
+                @click="exportProfiles"
+              >
+                Экспортировать JSON
+              </button>
+              <button
+                class="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/75 hover:bg-white/[0.06]"
+                @click="profileFile?.click()"
+              >
+                Импортировать JSON
+              </button>
+              <input
+                ref="profileFile"
+                type="file"
+                accept="application/json,.json"
+                class="hidden"
+                @change="importProfiles"
+              />
             </div>
             <p v-if="profileTransferStatus" class="mt-2 text-[10.5px] text-white/50">{{ profileTransferStatus }}</p>
           </div>
           <div class="flex items-center justify-between gap-4 px-4 py-3.5">
             <div>
               <div class="text-[13px] font-medium text-white/90">Бета-версии (Pre-release)</div>
-              <div class="mt-0.5 text-[11.5px] text-white/45">получать тестовые сборки до выхода стабильного релиза</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">
+                получать тестовые сборки до выхода стабильного релиза
+              </div>
             </div>
             <button
               class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
@@ -851,7 +935,9 @@ async function save() {
       <!-- О программе -->
       <div v-if="section === 'about'" class="mt-5">
         <div class="mb-2 px-1 text-[11px] font-medium text-white/45">О программе</div>
-        <div class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[12.5px]">
+        <div
+          class="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] text-[12.5px]"
+        >
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-white/50">Версия</span>
             <span class="text-white/90">{{ store.info.version || '2026.12.03' }}</span>

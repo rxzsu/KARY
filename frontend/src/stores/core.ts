@@ -2,13 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
-import type {
-  LogEntry,
-  Node,
-  Profile,
-  Settings,
-  State,
-} from '../../bindings/github.com/nsvl/kary/internal/core/models'
+import type { LogEntry, Node, Profile, Settings, State } from '../../bindings/github.com/nsvl/kary/internal/core/models'
 
 export interface Traffic {
   up: number
@@ -76,7 +70,11 @@ export const useCore = defineStore('core', () => {
   }
 
   function loadFavorites(): string[] {
-    try { return JSON.parse(localStorage.getItem('kary.nodeFavorites') || '[]') } catch { return [] }
+    try {
+      return JSON.parse(localStorage.getItem('kary.nodeFavorites') || '[]')
+    } catch {
+      return []
+    }
   }
   function toggleFavorite(tag: string) {
     favorites.value = favorites.value.includes(tag)
