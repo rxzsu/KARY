@@ -311,7 +311,7 @@ func (s *CoreService) ImportSubscription(link, name, ageKey string) (core.Profil
 		link = strings.TrimSpace(plain)
 	}
 
-	body, hdr, err := fetchSubscription(link)
+	body, hdr, err := s.fetchSubscription(link)
 	if err != nil {
 		return core.Profile{}, err
 	}
@@ -376,7 +376,7 @@ func (s *CoreService) refreshProfile(id, ageKey string) (core.Profile, error) {
 	if err := s.backupProfile(*target); err != nil {
 		return core.Profile{}, fmt.Errorf("резервная копия профиля: %w", err)
 	}
-	body, hdr, err := fetchSubscription(target.SubURL)
+	body, hdr, err := s.fetchSubscription(target.SubURL)
 	if err != nil {
 		return core.Profile{}, err
 	}
@@ -483,13 +483,21 @@ func (s *CoreService) AppInfo() map[string]string {
 	}
 }
 
-func fetchSubscription(link string) ([]byte, http.Header, error) {
+// downloadSubscription fetches a subscription URL. A non-zero proxyPort routes
+// the request through the local core, which is how KARY reaches provider panels
+// that are unreachable from the host network.
+func downloadSubscription(link string, proxyPort int) ([]byte, http.Header, error) {
 	u, err := url.Parse(strings.TrimSpace(link))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, nil, fmt.Errorf("нужна http(s)-ссылка на подписку")
 	}
 
 	client := &http.Client{Timeout: 20 * time.Second}
+	if proxyPort > 0 {
+		if proxyURL, err := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", proxyPort)); err == nil {
+			client.Transport = &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+		}
+	}
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, nil, err
@@ -514,6 +522,26 @@ func fetchSubscription(link string) ([]byte, http.Header, error) {
 		return nil, nil, fmt.Errorf("подписка превышает лимит 8 МБ")
 	}
 	return body, resp.Header, nil
+}
+
+// fetchSubscription downloads a subscription directly and retries through the
+// running core when the direct attempt fails: provider panels are often blocked
+// on the host network while the tunnel itself works.
+func (s *CoreService) fetchSubscription(link string) ([]byte, http.Header, error) {
+	body, hdr, err := downloadSubscription(link, 0)
+	if err == nil {
+		return body, hdr, nil
+	}
+	state := s.mgr.State()
+	if !state.Running || state.MixedPort <= 0 {
+		return nil, nil, err
+	}
+	body, hdr, retryErr := downloadSubscription(link, state.MixedPort)
+	if retryErr != nil {
+		return nil, nil, retryErr
+	}
+	s.mgr.AddLog("info", "подписка получена через туннель: прямое подключение не удалось")
+	return body, hdr, nil
 }
 
 func newID() string {

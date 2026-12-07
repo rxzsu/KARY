@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -205,8 +206,33 @@ func TestFetchSubscriptionRejectsBodyOverLimit(t *testing.T) {
 		_, _ = w.Write(bytes.Repeat([]byte("x"), (8<<20)+1))
 	}))
 	defer srv.Close()
-	if _, _, err := fetchSubscription(srv.URL); err == nil || !strings.Contains(err.Error(), "8 МБ") {
+	if _, _, err := downloadSubscription(srv.URL, 0); err == nil || !strings.Contains(err.Error(), "8 МБ") {
 		t.Fatalf("expected explicit subscription size error, got %v", err)
+	}
+}
+
+func TestDownloadSubscriptionUsesProxyPort(t *testing.T) {
+	var proxied bool
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxied = true
+		// A forward proxy receives the absolute URL instead of a path.
+		if r.URL.Host != "blocked.invalid" {
+			t.Errorf("proxy got host %q, want blocked.invalid", r.URL.Host)
+		}
+		_, _ = w.Write([]byte("proxied body"))
+	}))
+	defer proxy.Close()
+
+	port, err := strconv.Atoi(proxy.URL[strings.LastIndex(proxy.URL, ":")+1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _, err := downloadSubscription("http://blocked.invalid/sub", port)
+	if err != nil {
+		t.Fatalf("download via proxy: %v", err)
+	}
+	if !proxied || string(body) != "proxied body" {
+		t.Fatalf("proxy was not used: proxied=%t body=%q", proxied, body)
 	}
 }
 

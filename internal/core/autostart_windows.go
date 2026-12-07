@@ -38,8 +38,9 @@ func SetLaunchAtLogin(enabled bool) error {
 	return k.SetStringValue(autostartName, autostartCommand(exe))
 }
 
-// autostartCommand quotes the executable path so spaces in %APPDATA% work.
+// autostartCommand quotes the executable path so spaces in %APPDATA% work and
+// asks the app to boot into the tray: at login the tunnel matters, not the window.
 // Windows paths cannot contain a double quote, so no escaping is needed.
 func autostartCommand(exe string) string {
-	return `"` + exe + `"`
+	return `"` + exe + `" --hidden`
 }

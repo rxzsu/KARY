@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/nsvl/kary/internal/assets"
 	"github.com/nsvl/kary/internal/core"
@@ -70,7 +71,17 @@ func main() {
 	svc := NewCoreService(mgr)
 	svc.startAutoUpdate()
 
-	app = application.New(application.Options{
+	// Started by the autorun entry: stay in the tray instead of covering the
+	// desktop right after login.
+	startHidden := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--hidden" {
+			startHidden = true
+			break
+		}
+	}
+
+	options := application.Options{
 		Name:        "KARY",
 		Description: "KARY — клиент на базе sing-box",
 		Services: []application.Service{
@@ -83,7 +94,20 @@ func main() {
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: false,
 		},
-	})
+	}
+	if singleInstanceEnabled {
+		// A second launch must focus the running window instead of failing with
+		// "port is already in use".
+		options.SingleInstance = &application.SingleInstanceOptions{
+			UniqueID: "com.kary.desktop",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				// The callback arrives on a reader goroutine; window creation has to
+				// happen on the main thread or the app can die under the race.
+				application.InvokeSync(func() { svc.ShowMainWindow() })
+			},
+		}
+	}
+	app = application.New(options)
 
 	mainWin := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "KARY",
@@ -92,6 +116,7 @@ func main() {
 		MinWidth:         940,
 		MinHeight:        620,
 		Frameless:        true,
+		Hidden:           startHidden,
 		BackgroundColour: application.NewRGB(9, 10, 16),
 		InitialPosition:  application.WindowCentered,
 		URL:              "/",
@@ -101,6 +126,18 @@ func main() {
 	})
 	svc.app = app
 	svc.mainWin = mainWin
+	if startHidden {
+		// WebviewWindowOptions.Hidden is only honoured on macOS, and the native
+		// window is built inside app.Run, so hide once now and once more when it
+		// actually exists.
+		mainWin.Hide()
+		go func() {
+			for _, delay := range []time.Duration{50, 150, 400, 900} {
+				time.Sleep(delay * time.Millisecond)
+				mainWin.Hide()
+			}
+		}()
+	}
 
 	menu := app.NewMenu()
 	menu.Add("Подключить / Отключить").OnClick(func(_ *application.Context) {
@@ -111,8 +148,7 @@ func main() {
 		}
 	})
 	menu.Add("Показать окно").OnClick(func(_ *application.Context) {
-		mainWin.Show()
-		mainWin.Focus()
+		svc.ShowMainWindow()
 	})
 	menu.AddSeparator()
 	menu.Add("Выход").OnClick(func(_ *application.Context) {
@@ -124,8 +160,7 @@ func main() {
 	tray.SetTooltip("KARY")
 	tray.SetMenu(menu)
 	tray.OnClick(func() {
-		mainWin.Show()
-		mainWin.Focus()
+		svc.ShowMainWindow()
 	})
 
 	if err := app.Run(); err != nil {
