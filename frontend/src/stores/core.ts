@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
+import type { ConflictingProcess } from '../../bindings/github.com/nsvl/kary/models'
 import type { LogEntry, Node, Profile, Settings, State } from '../../bindings/github.com/nsvl/kary/internal/core/models'
 
 export interface Traffic {
@@ -61,7 +62,7 @@ export const useCore = defineStore('core', () => {
   const error = ref('')
   const info = ref<Record<string, string | undefined>>({})
   const configStale = ref(false)
-  const conflicts = ref<string[]>([])
+  const conflicts = ref<ConflictingProcess[]>([])
   const welcome = ref(false)
   const favorites = ref<string[]>(loadFavorites())
   let serverSwitchStartedAt = 0
@@ -137,6 +138,12 @@ export const useCore = defineStore('core', () => {
     } catch {
       conflicts.value = []
     }
+  }
+
+  async function killConflicts(pids: number[]) {
+    if (!pids.length) return
+    await CoreService.KillConflictingProcesses(pids)
+    await refreshConflicts()
   }
 
   async function refreshAll() {
@@ -293,6 +300,7 @@ export const useCore = defineStore('core', () => {
     configStale,
     conflicts,
     refreshConflicts,
+    killConflicts,
     welcome,
     favorites,
     toggleFavorite,

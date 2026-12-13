@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -94,7 +95,7 @@ func TestParseConflictingProcesses(t *testing.T) {
 		"\"explorer.exe\",\"1000\",\"Console\",\"1\",\"70 000 K\"\n")
 
 	got := parseConflictingProcesses(data, map[int]bool{900: true})
-	want := []string{"HAPP", "Zapret"}
+	want := []ConflictingProcess{{Name: "HAPP", Pid: 5156}, {Name: "Zapret", Pid: 820}}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -102,6 +103,25 @@ func TestParseConflictingProcesses(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("got %v, want %v", got, want)
 		}
+	}
+}
+
+func TestKillConflictingProcessesProtectsOwnPID(t *testing.T) {
+	s := newTestService(t)
+	oldKill := killProcessByPID
+	called := false
+	killProcessByPID = func(pid int) error {
+		called = true
+		return nil
+	}
+	defer func() { killProcessByPID = oldKill }()
+
+	errs := s.KillConflictingProcesses([]int{os.Getpid(), 0})
+	if len(errs) != 2 {
+		t.Fatalf("got %v, want two protection errors", errs)
+	}
+	if called {
+		t.Fatal("protected PID was passed to killProcessByPID")
 	}
 }
 

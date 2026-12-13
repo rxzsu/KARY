@@ -53,7 +53,7 @@ export function CheckUpdate(): $CancellablePromise<$models.UpdateInfo> {
  * intercept traffic or otherwise interfere with KARY. Our own PID and the
  * sing-box child started by KARY are excluded.
  */
-export function ConflictingProcesses(): $CancellablePromise<string[] | null> {
+export function ConflictingProcesses(): $CancellablePromise<$models.ConflictingProcess[] | null> {
     return $Call.ByID(102832885);
 }
 
@@ -125,6 +125,14 @@ export function ImportSubscription(link: string, name: string, ageKey: string): 
 
 export function IsAdmin(): $CancellablePromise<boolean> {
     return $Call.ByID(3684797425);
+}
+
+/**
+ * KillConflictingProcesses terminates the selected PIDs. KARY itself and its
+ * own core are always protected even if the frontend sends them by mistake.
+ */
+export function KillConflictingProcesses(pids: number[] | null): $CancellablePromise<string[] | null> {
+    return $Call.ByID(2572077145, pids);
 }
 
 /**

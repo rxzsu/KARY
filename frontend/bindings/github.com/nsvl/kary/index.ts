@@ -7,6 +7,7 @@ export {
 };
 
 export type {
+    ConflictingProcess,
     IPInfo,
     SpeedResult,
     UpdateInfo

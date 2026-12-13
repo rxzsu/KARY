@@ -46,7 +46,18 @@ const updatePercent = computed(() => {
 })
 const updateHasTotal = computed(() => (updateProgress.value?.total ?? 0) > 0)
 const renderedUpdateNotes = computed(() => renderMarkdown(updateInfo.value?.notes ?? ''))
-const conflictText = computed(() => store.conflicts.join(', '))
+const conflictText = computed(() => store.conflicts.map((p) => p.name).join(', '))
+const conflictBusy = ref(false)
+
+async function killConflicts(pids: number[]) {
+  if (!pids.length || conflictBusy.value) return
+  conflictBusy.value = true
+  try {
+    await store.killConflicts(pids)
+  } finally {
+    conflictBusy.value = false
+  }
+}
 
 function openChangelogLink(event: MouseEvent) {
   const target = event.target
@@ -171,10 +182,33 @@ onBeforeUnmount(() => {
         class="mx-4 mt-3 flex shrink-0 items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.07] px-4 py-2.5 text-[12px] text-amber-100/90"
       >
         <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-amber-400/15 text-[13px] text-amber-300">!</span>
-        <span class="min-w-0 flex-1">
-          Возможно, что-то мешает работе VPN: <span class="font-medium text-amber-200">{{ conflictText }}</span>.
-          Закрой эти процессы или смени порт в настройках.
-        </span>
+        <div class="min-w-0 flex-1">
+          <div>
+            Возможно, что-то мешает работе VPN: <span class="font-medium text-amber-200">{{ conflictText }}</span>.
+            Заверши эти процессы или смени порт в настройках.
+          </div>
+          <div class="mt-2 flex flex-wrap items-center gap-1.5">
+            <button
+              v-for="proc in store.conflicts"
+              :key="proc.pid"
+              type="button"
+              :disabled="conflictBusy"
+              class="rounded-full border border-amber-300/20 bg-amber-300/10 px-2.5 py-1 text-[11px] text-amber-100 transition-colors hover:bg-amber-300/20 disabled:opacity-50"
+              @click="killConflicts([proc.pid])"
+            >
+              {{ proc.name }} ×
+            </button>
+            <button
+              v-if="store.conflicts.length > 1"
+              type="button"
+              :disabled="conflictBusy"
+              class="rounded-full border border-amber-300/25 bg-amber-300/15 px-2.5 py-1 text-[11px] font-medium text-amber-100 transition-colors hover:bg-amber-300/25 disabled:opacity-50"
+              @click="killConflicts(store.conflicts.map((p) => p.pid))"
+            >
+              Завершить все
+            </button>
+          </div>
+        </div>
       </div>
     </Transition>
     <div class="flex min-h-0 flex-1">

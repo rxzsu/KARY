@@ -509,45 +509,80 @@ var tasklistOutput = func() ([]byte, error) {
 	return cmd.Output()
 }
 
+// ConflictingProcess is a detected VPN/proxy process the user can close.
+type ConflictingProcess struct {
+	Name string `json:"name"`
+	Pid  int    `json:"pid"`
+}
+
 // ConflictingProcesses lists other VPN/proxy tools that may occupy ports,
 // intercept traffic or otherwise interfere with KARY. Our own PID and the
 // sing-box child started by KARY are excluded.
-func (s *CoreService) ConflictingProcesses() []string {
+func (s *CoreService) ConflictingProcesses() []ConflictingProcess {
 	out, err := tasklistOutput()
 	if err != nil {
 		return nil
 	}
+	return parseConflictingProcesses(out, s.protectedPIDs())
+}
+
+func (s *CoreService) protectedPIDs() map[int]bool {
 	exclude := map[int]bool{os.Getpid(): true}
 	if pid := s.mgr.CorePID(); pid > 0 {
 		exclude[pid] = true
 	}
-	return parseConflictingProcesses(out, exclude)
+	return exclude
 }
 
-func parseConflictingProcesses(data []byte, exclude map[int]bool) []string {
+var killProcessByPID = func(pid int) error {
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return err
+	}
+	return proc.Kill()
+}
+
+// KillConflictingProcesses terminates the selected PIDs. KARY itself and its
+// own core are always protected even if the frontend sends them by mistake.
+func (s *CoreService) KillConflictingProcesses(pids []int) []string {
+	exclude := s.protectedPIDs()
+	errs := make([]string, 0)
+	for _, pid := range pids {
+		if pid <= 0 || exclude[pid] {
+			errs = append(errs, fmt.Sprintf("PID %d защищён", pid))
+			continue
+		}
+		if err := killProcessByPID(pid); err != nil {
+			errs = append(errs, fmt.Sprintf("PID %d: %v", pid, err))
+		}
+	}
+	return errs
+}
+
+func parseConflictingProcesses(data []byte, exclude map[int]bool) []ConflictingProcess {
 	records, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
 	if err != nil {
 		return nil
 	}
 	seen := make(map[string]bool)
+	out := make([]ConflictingProcess, 0)
 	for _, rec := range records {
 		if len(rec) < 2 {
 			continue
 		}
 		pid, err := strconv.Atoi(strings.TrimSpace(rec[1]))
-		if err == nil && exclude[pid] {
+		if err != nil || pid <= 0 || exclude[pid] {
 			continue
 		}
 		name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(rec[0]), ".exe"))
-		if label, ok := conflictingVPNProcesses[name]; ok {
-			seen[label] = true
+		label, ok := conflictingVPNProcesses[name]
+		if !ok || seen[label] {
+			continue
 		}
+		seen[label] = true
+		out = append(out, ConflictingProcess{Name: label, Pid: pid})
 	}
-	out := make([]string, 0, len(seen))
-	for label := range seen {
-		out = append(out, label)
-	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
