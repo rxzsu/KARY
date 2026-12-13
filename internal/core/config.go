@@ -67,29 +67,46 @@ func BuildConfigWithSettings(nodes []Node, rules []RouteRule, set Settings, tunM
 	}
 	userRules, ruleSets, finalTarget := SingBoxRules(rules)
 	routeRules = append(routeRules, userRules...)
-	routeRules = append(routeRules, map[string]any{"ip_is_private": true, "outbound": "direct"})
+	if set.BypassLAN {
+		routeRules = append(routeRules, map[string]any{"ip_is_private": true, "outbound": "direct"})
+	}
+	if set.BypassRU {
+		ensureGeoRuleSet(&ruleSets, "geoip-ru")
+		routeRules = append(routeRules,
+			map[string]any{"domain_suffix": []string{".ru", ".xn--p1ai"}, "outbound": "direct"},
+			map[string]any{"rule_set": []string{"geoip-ru"}, "outbound": "direct"},
+		)
+	}
 
 	if finalTarget == "" || !contains(tags, finalTarget) && finalTarget != "direct" && finalTarget != "block" && finalTarget != "proxy" {
 		finalTarget = "proxy"
 	}
 
+	listenAddr := "127.0.0.1"
+	if set.AllowLAN {
+		listenAddr = "0.0.0.0"
+	}
 	inbounds := []map[string]any{
 		{
 			"type":        "mixed",
 			"tag":         "mixed-in",
-			"listen":      "127.0.0.1",
+			"listen":      listenAddr,
 			"listen_port": set.MixedPort,
 		},
 	}
 	if tunMode {
-		inbounds = append(inbounds, map[string]any{
+		tunInbound := map[string]any{
 			"type":         "tun",
 			"tag":          "tun-in",
 			"address":      []string{"172.19.0.1/30"},
 			"auto_route":   true,
 			"strict_route": true,
 			"stack":        "system",
-		})
+		}
+		if set.TunMTU >= 1280 && set.TunMTU <= 65535 {
+			tunInbound["mtu"] = set.TunMTU
+		}
+		inbounds = append(inbounds, tunInbound)
 	}
 
 	dnsConfig, resolver := buildDNS(set, &ruleSets)
@@ -105,9 +122,15 @@ func BuildConfigWithSettings(nodes []Node, rules []RouteRule, set Settings, tunM
 		route["rule_set"] = ruleSets
 	}
 
+	logLevel := "info"
+	switch set.LogLevel {
+	case "trace", "debug", "info", "warn", "error":
+		logLevel = set.LogLevel
+	}
+
 	cfg := map[string]any{
 		"log": map[string]any{
-			"level":     "info",
+			"level":     logLevel,
 			"timestamp": true,
 		},
 		"experimental": map[string]any{

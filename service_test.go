@@ -60,6 +60,22 @@ func TestIsNewerVersion(t *testing.T) {
 		{"v prefix accepted", "v2026.12.06", "2026.12.05", false, true},
 		{"invalid date rejected", "2026.02.30", "2026.02.28", false, false},
 		{"malformed beta rejected", "2026.12.06-beta.nope", "2026.12.05", true, false},
+		{"semver major bump", "2.0.0", "1.9.9", false, true},
+		{"semver minor bump", "1.2.0", "1.1.9", false, true},
+		{"semver patch bump", "1.1.2", "1.1.1", false, true},
+		{"semver earlier rejected", "1.1.0", "1.2.0", false, false},
+		{"semver same rejected", "1.2.3", "1.2.3", false, false},
+		{"semver stable supersedes same beta", "1.2.3", "1.2.3-beta.4", false, true},
+		{"semver same beta not offered over stable", "1.2.3-beta.4", "1.2.3", true, false},
+		{"semver next patch beta offered over stable", "1.2.4-beta.1", "1.2.3", true, true},
+		{"semver higher beta sequence", "1.2.3-beta.5", "1.2.3-beta.4", true, true},
+		{"semver beta blocked when disabled", "1.2.4-beta.1", "1.2.3", false, false},
+		{"semver v prefix accepted", "v1.2.4", "1.2.3", false, true},
+		{"semver supersedes legacy date", "1.0.0", "2026.12.07", false, true},
+		{"semver beta supersedes legacy date when enabled", "1.0.0-beta.1", "2026.12.07", true, true},
+		{"semver beta over legacy blocked when disabled", "1.0.0-beta.1", "2026.12.07", false, false},
+		{"legacy date does not supersede semver", "2026.12.08", "1.0.0", false, false},
+		{"invalid semver rejected", "1.2", "1.0.0", false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

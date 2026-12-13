@@ -227,3 +227,60 @@ func TestBuildConfigWithDNSIsValid(t *testing.T) {
 		})
 	}
 }
+
+func TestBypassRUAddsGeoIPRuleSet(t *testing.T) {
+	nodes := []Node{{Tag: "node-1", Outbound: map[string]any{"type": "direct"}}}
+	set := Settings{
+		ActiveNode:  "node-1",
+		MixedPort:   2080,
+		ClashPort:   9090,
+		ClashSecret: "secret",
+		BypassRU:    true,
+	}
+	cfg, err := BuildConfigWithSettings(nodes, nil, set, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Route struct {
+			Rules   []map[string]any `json:"rules"`
+			RuleSet []map[string]any `json:"rule_set"`
+		} `json:"route"`
+	}
+	if err := json.Unmarshal(cfg, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	hasDomainRule := false
+	hasGeoRule := false
+	for _, rule := range parsed.Route.Rules {
+		if suffix, ok := rule["domain_suffix"].([]any); ok && containsAny(suffix, ".ru", ".xn--p1ai") {
+			hasDomainRule = true
+		}
+		if tags, ok := rule["rule_set"].([]any); ok && containsAny(tags, "geoip-ru") {
+			hasGeoRule = true
+		}
+	}
+	if !hasDomainRule || !hasGeoRule {
+		t.Fatalf("bypass rules missing: %s", cfg)
+	}
+	hasRuleSet := false
+	for _, rs := range parsed.Route.RuleSet {
+		if rs["tag"] == "geoip-ru" {
+			hasRuleSet = true
+		}
+	}
+	if !hasRuleSet {
+		t.Fatalf("geoip-ru rule set missing: %s", cfg)
+	}
+}
+
+func containsAny(values []any, want ...string) bool {
+	for _, v := range values {
+		for _, w := range want {
+			if v == w {
+				return true
+			}
+		}
+	}
+	return false
+}

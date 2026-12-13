@@ -56,13 +56,10 @@ jobs:
           RELEASE_REF_TYPE: ${{ github.ref_type }}
           RELEASE_REF_NAME: ${{ github.ref_name }}
         run: |
-          if ($env:RELEASE_REF_TYPE -ne 'tag' -or $env:RELEASE_REF_NAME -notmatch '^v(\d{4}\.\d{2}\.\d{2})$') {
-            throw 'Release workflow must run from a vYYYY.MM.DD tag.'
+          if ($env:RELEASE_REF_TYPE -ne 'tag' -or $env:RELEASE_REF_NAME -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw 'Release workflow must run from a vX.Y.Z SemVer tag.'
           }
-          $ver = $env:RELEASE_REF_NAME.Substring(1)
-          $parsedDate = [datetime]::MinValue
-          $validDate = [datetime]::TryParseExact($ver, 'yyyy.MM.dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$parsedDate)
-          if (-not $validDate) { throw "Invalid release date in tag: $env:RELEASE_REF_NAME" }
+          $ver = $Matches[1]
           "version=$ver" >> $env:GITHUB_OUTPUT
 
       - name: Download sing-box core

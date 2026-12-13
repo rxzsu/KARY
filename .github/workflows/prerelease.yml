@@ -49,13 +49,19 @@ jobs:
         if: steps.cache-wails.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
-      - name: Set date and version
+      - name: Set prerelease version
         id: date
         shell: pwsh
         run: |
-          $today = Get-Date -Format 'yyyy.MM.dd'
-          $ver = "$today-beta.${{ github.run_number }}"
-          echo "today=$today" >> $env:GITHUB_OUTPUT
+          $base = '1.0.0'
+          $tags = git tag --list 'v*.*.*' --sort=-v:refname
+          foreach ($t in $tags) {
+            if ($t -match '^v(\d+)\.(\d+)\.(\d+)$' -and [int]$Matches[1] -lt 2000) {
+              $base = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
+              break
+            }
+          }
+          $ver = "$base-beta.${{ github.run_number }}"
           echo "ver=$ver" >> $env:GITHUB_OUTPUT
 
       - name: Download sing-box core

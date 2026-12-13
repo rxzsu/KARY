@@ -7,6 +7,7 @@ import StyledSelect from '../components/StyledSelect.vue'
 import { fmtBytes } from '../lib/format'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
 import type { UpdateInfo } from '../../bindings/github.com/nsvl/kary/models'
+import type { Settings } from '../../bindings/github.com/nsvl/kary/internal/core/models'
 
 type SettingsSection = 'menu' | 'network' | 'ping' | 'routing' | 'other' | 'about'
 
@@ -63,7 +64,123 @@ const dnsMode = ref((store.settings as any).dnsMode || 'system')
 const dnsServer = ref((store.settings as any).dnsServer || '')
 const fakeIP = ref(Boolean((store.settings as any).fakeIP))
 const splitDNS = ref(Boolean((store.settings as any).splitDNS))
+const autoConnect = ref(Boolean((store.settings as any).autoConnect))
+const startMinimized = ref(Boolean((store.settings as any).startMinimized))
+const allowLAN = ref(Boolean((store.settings as any).allowLAN))
+const tunMTU = ref(Number((store.settings as any).tunMTU) || 9000)
+const logLevel = ref((store.settings as any).logLevel || 'warn')
+const bypassLAN = ref((store.settings as any).bypassLAN ?? true)
+const bypassRU = ref(Boolean((store.settings as any).bypassRU))
+const importInput = ref<HTMLInputElement | null>(null)
 const needAdminPrompt = ref(false)
+
+const logLevelOptions = [
+  { value: 'error', label: 'Только ошибки (error)' },
+  { value: 'warn', label: 'Предупреждения (warn)' },
+  { value: 'info', label: 'Подробно (info)' },
+  { value: 'debug', label: 'Отладка (debug)' },
+]
+
+function exportSettings() {
+  const data = JSON.stringify(store.settings, null, 2)
+  const blob = new Blob([data], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'kary-settings.json'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+const boolKeys = [
+  'systemProxy',
+  'launchAtLogin',
+  'betaChannel',
+  'tunMode',
+  'killSwitch',
+  'fakeIP',
+  'splitDNS',
+  'autoConnect',
+  'startMinimized',
+  'allowLAN',
+  'bypassLAN',
+  'bypassRU',
+] as const
+
+const enumKeys: Record<string, readonly string[]> = {
+  dnsMode: ['system', 'doh', 'dot', 'custom'],
+  pingMethod: ['proxy_get', 'proxy_head', 'tcp', 'icmp'],
+  pingDisplay: ['dot', 'ms', 'both'],
+  logLevel: ['trace', 'debug', 'info', 'warn', 'error'],
+}
+
+function validateSettingsPatch(raw: unknown): Partial<Settings> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Некорректный формат настроек')
+  const input = raw as Record<string, unknown>
+  const patch: Record<string, unknown> = {}
+
+  for (const key of ['activeProfile', 'activeNode', 'clashSecret', 'dnsServer'] as const) {
+    if (!(key in input)) continue
+    if (typeof input[key] !== 'string') throw new Error(`Поле ${key} должно быть строкой`)
+    patch[key] = input[key]
+  }
+  for (const key of boolKeys) {
+    if (!(key in input)) continue
+    if (typeof input[key] !== 'boolean') throw new Error(`Поле ${key} должно быть true/false`)
+    patch[key] = input[key]
+  }
+  for (const [key, allowed] of Object.entries(enumKeys)) {
+    if (!(key in input)) continue
+    if (typeof input[key] !== 'string' || !allowed.includes(input[key] as string)) {
+      throw new Error(`Недопустимое значение ${key}`)
+    }
+    patch[key] = input[key]
+  }
+  for (const key of ['mixedPort', 'clashPort', 'tunMTU'] as const) {
+    if (!(key in input)) continue
+    const value = input[key]
+    if (typeof value !== 'number' || !Number.isInteger(value)) throw new Error(`Поле ${key} должно быть числом`)
+    patch[key] = value
+  }
+  if ('customRules' in input) {
+    const rules = input.customRules
+    if (!Array.isArray(rules)) throw new Error('Поле customRules должно быть массивом')
+    for (const rule of rules) {
+      if (!rule || typeof rule !== 'object' || Array.isArray(rule)) throw new Error('Некорректное правило маршрутизации')
+      const r = rule as Record<string, unknown>
+      if (typeof r.kind !== 'string' || typeof r.value !== 'string' || typeof r.target !== 'string') {
+        throw new Error('Некорректное правило маршрутизации')
+      }
+    }
+    patch.customRules = rules
+  }
+
+  const mixed = (patch.mixedPort ?? store.settings.mixedPort) as number
+  const clash = (patch.clashPort ?? store.settings.clashPort) as number
+  if (mixed < 1 || mixed > 65535 || clash < 1 || clash > 65535 || mixed === clash) {
+    throw new Error('Порты должны быть разными и в диапазоне 1–65535')
+  }
+  const mtu = (patch.tunMTU ?? (store.settings as any).tunMTU ?? 9000) as number
+  if (mtu < 1280 || mtu > 65535) throw new Error('MTU должен быть в диапазоне 1280–65535')
+
+  return patch as Partial<Settings>
+}
+
+async function importSettings(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    const patch = validateSettingsPatch(JSON.parse(await file.text()))
+    await store.saveSettings({ ...store.settings, ...patch } as Settings)
+    saved.value = 'Настройки импортированы'
+    failed.value = false
+  } catch (err) {
+    failed.value = true
+    saved.value = err instanceof Error ? err.message : 'Неверный JSON-файл'
+  } finally {
+    if (importInput.value) importInput.value.value = ''
+  }
+}
 
 async function toggleTun() {
   const next = !tunMode.value
@@ -101,6 +218,13 @@ async function restartAsAdmin() {
       dnsServer: dnsServer.value,
       fakeIP: fakeIP.value,
       splitDNS: splitDNS.value,
+      autoConnect: autoConnect.value,
+      startMinimized: startMinimized.value,
+      allowLAN: allowLAN.value,
+      tunMTU: Number(tunMTU.value) || 9000,
+      logLevel: logLevel.value,
+      bypassLAN: bypassLAN.value,
+      bypassRU: bypassRU.value,
       customRules: customRules.value,
     } as any)
     await CoreService.RestartAsAdmin()
@@ -326,6 +450,13 @@ watch(
     dnsServer.value = (s as any).dnsServer || ''
     fakeIP.value = Boolean((s as any).fakeIP)
     splitDNS.value = Boolean((s as any).splitDNS)
+    autoConnect.value = Boolean((s as any).autoConnect)
+    startMinimized.value = Boolean((s as any).startMinimized)
+    allowLAN.value = Boolean((s as any).allowLAN)
+    tunMTU.value = Number((s as any).tunMTU) || 9000
+    logLevel.value = (s as any).logLevel || 'warn'
+    bypassLAN.value = (s as any).bypassLAN ?? true
+    bypassRU.value = Boolean((s as any).bypassRU)
     customRules.value = Array.isArray((s as any).customRules) ? [...(s as any).customRules] : []
   },
   { deep: true },
@@ -348,6 +479,13 @@ async function save() {
       dnsServer: dnsServer.value,
       fakeIP: fakeIP.value,
       splitDNS: splitDNS.value,
+      autoConnect: autoConnect.value,
+      startMinimized: startMinimized.value,
+      allowLAN: allowLAN.value,
+      tunMTU: Number(tunMTU.value) || 9000,
+      logLevel: logLevel.value,
+      bypassLAN: bypassLAN.value,
+      bypassRU: bypassRU.value,
       customRules: customRules.value,
     } as any)
     saved.value = 'Сохранено'
@@ -610,6 +748,113 @@ async function save() {
                 :class="autostart ? 'left-[22px]' : 'left-0.5'"
               />
             </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Автоподключение</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">подключаться автоматически при запуске приложения</div>
+            </div>
+            <button
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="autoConnect ? 'bg-emerald-500' : 'bg-white/15'"
+              @click="autoConnect = !autoConnect"
+            >
+              <span
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                :class="autoConnect ? 'left-[22px]' : 'left-0.5'"
+              />
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Запуск в трее</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">сворачивать окно в трей при старте</div>
+            </div>
+            <button
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="startMinimized ? 'bg-emerald-500' : 'bg-white/15'"
+              @click="startMinimized = !startMinimized"
+            >
+              <span
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                :class="startMinimized ? 'left-[22px]' : 'left-0.5'"
+              />
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Доступ из локальной сети (Allow LAN)</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">слушать mixed-прокси на 0.0.0.0 вместо 127.0.0.1</div>
+            </div>
+            <button
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="allowLAN ? 'bg-emerald-500' : 'bg-white/15'"
+              @click="allowLAN = !allowLAN"
+            >
+              <span
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                :class="allowLAN ? 'left-[22px]' : 'left-0.5'"
+              />
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Обход локальной сети (LAN)</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">направлять приватные IP-адреса напрямую</div>
+            </div>
+            <button
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="bypassLAN ? 'bg-emerald-500' : 'bg-white/15'"
+              @click="bypassLAN = !bypassLAN"
+            >
+              <span
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                :class="bypassLAN ? 'left-[22px]' : 'left-0.5'"
+              />
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Обход RU-доменов</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">направлять .ru и .рф напрямую без VPN</div>
+            </div>
+            <button
+              class="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 active:scale-95"
+              :class="bypassRU ? 'bg-emerald-500' : 'bg-white/15'"
+              @click="bypassRU = !bypassRU"
+            >
+              <span
+                class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                :class="bypassRU ? 'left-[22px]' : 'left-0.5'"
+              />
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">MTU для TUN</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">размер пакета в TUN-режиме (1280–65535)</div>
+            </div>
+            <input
+              v-model.number="tunMTU"
+              type="number"
+              min="1280"
+              max="65535"
+              class="w-24 rounded-xl border border-white/10 bg-black/50 px-3 py-1.5 text-right text-[12.5px] text-white/90 outline-none transition focus:border-white/30"
+            />
+          </div>
+
+          <div class="flex items-center justify-between gap-4 px-4 py-3.5">
+            <div>
+              <div class="text-[13px] font-medium text-white/90">Уровень логов ядра</div>
+              <div class="mt-0.5 text-[11.5px] text-white/45">детализация логов sing-box</div>
+            </div>
+            <StyledSelect v-model="logLevel" :options="logLevelOptions" class="min-w-[190px]" />
           </div>
         </div>
       </div>
@@ -953,6 +1198,36 @@ async function save() {
           <div class="flex items-center justify-between gap-4 px-4 py-3">
             <span class="text-white/50">Данные</span>
             <span class="truncate text-white/70">{{ store.info.dataDir }}</span>
+          </div>
+          <div class="flex items-center justify-between px-4 py-3">
+            <span class="text-white/50">Приветствие</span>
+            <button
+              type="button"
+              class="rounded-lg border border-white/12 bg-white/[0.04] px-3 py-1.5 text-[12px] text-white/80 transition-colors hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
+              @click="store.welcome = true"
+            >
+              Посмотреть анимацию
+            </button>
+          </div>
+          <div class="flex items-center justify-between px-4 py-3">
+            <span class="text-white/50">Бэкап настроек</span>
+            <div class="flex items-center gap-2">
+              <input ref="importInput" type="file" accept=".json,application/json" class="hidden" @change="importSettings" />
+              <button
+                type="button"
+                class="rounded-lg border border-white/12 bg-white/[0.04] px-3 py-1.5 text-[12px] text-white/80 transition-colors hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
+                @click="exportSettings"
+              >
+                Экспорт JSON
+              </button>
+              <button
+                type="button"
+                class="rounded-lg border border-white/12 bg-white/[0.04] px-3 py-1.5 text-[12px] text-white/80 transition-colors hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
+                @click="importInput?.click()"
+              >
+                Импорт JSON
+              </button>
+            </div>
           </div>
         </div>
       </div>

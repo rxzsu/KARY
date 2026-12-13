@@ -67,7 +67,7 @@ cd frontend && bun run lint     # eslint + prettier
 и никогда не выглядит как опубликованный релиз:
 
 ```bash
-KARY_LDFLAGS="-X main.AppVersion=2026.12.07 -X main.BuildVersion=local" wails3 build
+KARY_LDFLAGS="-X main.AppVersion=1.0.0 -X main.BuildVersion=local" wails3 build
 ```
 
 Полезное:

@@ -66,9 +66,16 @@ type Settings struct {
 	KillSwitch    bool        `json:"killSwitch"`  // block traffic if the core dies unexpectedly
 	DnsMode       string      `json:"dnsMode"`     // system, doh, dot, custom
 	DnsServer     string      `json:"dnsServer"`   // upstream for doh/dot/custom
-	FakeIP        bool        `json:"fakeIP"`      // use sing-box fakeip DNS server
-	SplitDNS      bool        `json:"splitDNS"`    // resolve geosite-cn domains locally
-	CustomRules   []RouteRule `json:"customRules,omitempty"`
+	FakeIP         bool        `json:"fakeIP"`         // use sing-box fakeip DNS server
+	SplitDNS       bool        `json:"splitDNS"`       // resolve geosite-cn domains locally
+	AutoConnect    bool        `json:"autoConnect"`    // connect automatically on app launch
+	StartMinimized bool        `json:"startMinimized"` // start minimized to system tray
+	AllowLAN       bool        `json:"allowLAN"`       // listen mixed inbound on 0.0.0.0
+	TunMTU         int         `json:"tunMTU"`         // MTU for TUN interface (default 9000)
+	LogLevel       string      `json:"logLevel"`       // sing-box log level: trace, debug, info, warn, error
+	BypassLAN      bool        `json:"bypassLAN"`      // route private/LAN IPs directly
+	BypassRU       bool        `json:"bypassRU"`       // route .ru domains and RU GeoIP directly
+	CustomRules    []RouteRule `json:"customRules,omitempty"`
 }
 
 // State is the snapshot the UI renders.
@@ -105,5 +112,8 @@ func defaultSettings() Settings {
 		ClashSecret: "kary-local",
 		SystemProxy: true,
 		DnsMode:     "system",
+		TunMTU:      9000,
+		LogLevel:    "warn",
+		BypassLAN:   true,
 	}
 }

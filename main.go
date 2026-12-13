@@ -70,10 +70,16 @@ func main() {
 
 	svc := NewCoreService(mgr)
 	svc.startAutoUpdate()
+	if mgr.Settings().AutoConnect {
+		go func() {
+			if err := mgr.Start(); err != nil {
+				log.Printf("автоподключение: %v", err)
+			}
+		}()
+	}
 
-	// Started by the autorun entry: stay in the tray instead of covering the
-	// desktop right after login.
-	startHidden := false
+	// Started by the autorun entry or StartMinimized setting: stay in the tray.
+	startHidden := mgr.Settings().StartMinimized
 	for _, arg := range os.Args[1:] {
 		if arg == "--hidden" {
 			startHidden = true

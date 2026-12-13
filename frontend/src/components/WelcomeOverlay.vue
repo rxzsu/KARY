@@ -6,9 +6,9 @@ import { useCore } from '../stores/core'
 const emit = defineEmits<{ (e: 'done'): void }>()
 const store = useCore()
 
-// 0 — тёмный экран, 2 — медленно рисуется светящийся горизонт,
-// 3 — название, 4 — форма. Никаких отдельных линий и бликов в начале.
+// 0 — старт, 1 — орбита и заголовок, 2 — форма
 const phase = ref(0)
+const letters = ['K', 'A', 'R', 'Y']
 const value = ref('')
 const ageKey = ref('')
 const showAge = ref(false)
@@ -17,9 +17,8 @@ const error = ref('')
 let timers: number[] = []
 
 onMounted(() => {
-  timers.push(window.setTimeout(() => (phase.value = 2), 500))
-  timers.push(window.setTimeout(() => (phase.value = 3), 3800))
-  timers.push(window.setTimeout(() => (phase.value = 4), 5200))
+  timers.push(window.setTimeout(() => (phase.value = 1), 150))
+  timers.push(window.setTimeout(() => (phase.value = 2), 1800))
 })
 
 onBeforeUnmount(() => {
@@ -51,108 +50,76 @@ async function submit() {
 
 <template>
   <div class="absolute inset-0 z-50 overflow-hidden bg-[#040406]">
+    <!-- iOS ambient glow -->
     <motion.div
-      v-if="phase >= 2"
+      v-if="phase >= 1"
       class="pointer-events-none absolute inset-0"
-      style="background: radial-gradient(ellipse 66% 40% at 50% 58%, rgba(226, 226, 244, 0.12), transparent 74%)"
-      :initial="{ opacity: 0 }"
-      :animate="{ opacity: [0, 1, 0.78, 1] }"
+      style="
+        background: radial-gradient(ellipse 60% 36% at 50% 44%, rgba(255, 255, 255, 0.08), transparent 72%);
+      "
+      :initial="{ opacity: 0, scale: 1.15 }"
+      :animate="{ opacity: [0, 1, 0.75, 1], scale: 1 }"
       :transition="{
-        duration: 10,
-        times: [0, 0.4, 0.7, 1],
-        repeat: Infinity,
-        repeatType: 'reverse',
-        ease: 'easeInOut',
+        opacity: { duration: 8, repeat: Infinity, repeatType: 'reverse', ease: 'easeInOut' },
+        scale: { duration: 2.8, ease: [0.16, 1, 0.3, 1] },
       }"
     />
 
     <motion.p
-      v-if="phase >= 2"
+      v-if="phase >= 1"
       class="absolute left-10 top-8 whitespace-nowrap text-left text-[10px] uppercase tracking-[0.34em] text-white/40"
-      :initial="{ opacity: 0, y: -4 }"
+      :initial="{ opacity: 0, y: -6 }"
       :animate="{ opacity: 1, y: 0 }"
-      :transition="{ duration: 1.8, delay: 0.4, ease: [0.22, 1, 0.36, 1] }"
+      :transition="{ duration: 0.9, delay: 0.15, ease: [0.16, 1, 0.3, 1] }"
     >
       KARY · sing-box client
     </motion.p>
 
-    <!-- купол: серебристый градиент и светящийся край -->
-    <motion.svg
-      v-if="phase >= 2"
-      class="pointer-events-none absolute inset-0 h-full w-full"
-      viewBox="0 0 1000 700"
-      preserveAspectRatio="none"
-      :initial="{ scale: 0.82, y: 44, opacity: 0 }"
-      :animate="{ scale: 1, y: 0, opacity: 1 }"
-      :transition="{ duration: 4.5, ease: [0.22, 1, 0.36, 1] }"
+    <!-- плавная линия, которая появляется и мягко отдаляется -->
+    <motion.div
+      v-if="phase >= 1"
+      class="pointer-events-none absolute inset-x-0 top-[44%] flex justify-center"
+      :initial="{ opacity: 0, scale: 1.35, y: 18 }"
+      :animate="{ opacity: [0, 1, 0.55], scale: 0.82, y: -12 }"
+      :transition="{
+        duration: 3.4,
+        ease: [0.16, 1, 0.3, 1],
+      }"
     >
-      <defs>
-        <linearGradient id="kary-dome-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#d6d6df" stop-opacity="0" />
-          <stop offset="18%" stop-color="#d6d6df" stop-opacity="0.14" />
-          <stop offset="42%" stop-color="#54545f" stop-opacity="0.05" />
-          <stop offset="100%" stop-color="#040406" stop-opacity="1" />
-        </linearGradient>
-        <filter id="kary-dome-glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="6" />
-        </filter>
-      </defs>
-
-      <motion.path
-        d="M -100 420 A 700 300 0 0 1 1100 420 L 1100 700 L -100 700 Z"
-        fill="url(#kary-dome-fill)"
-        :initial="{ opacity: 0 }"
-        :animate="{ opacity: 0.65 }"
-        :transition="{ duration: 4.2, delay: 0.2, ease: [0.22, 1, 0.36, 1] }"
-      />
-      <motion.g
-        style="transform-origin: 500px 420px"
-        :initial="{ scaleX: 0, opacity: 0 }"
-        :animate="{ scaleX: 1, opacity: 1 }"
-        :transition="{ duration: 4.2, delay: 0.1, ease: [0.22, 1, 0.36, 1] }"
+      <motion.div
+        class="relative h-[1.5px] w-[72%] max-w-[680px] origin-center rounded-full bg-gradient-to-r from-transparent via-white/80 to-transparent"
+        :initial="{ scaleX: 0 }"
+        :animate="{ scaleX: 1 }"
+        :transition="{ duration: 1.8, ease: [0.16, 1, 0.3, 1] }"
       >
-        <path
-          d="M -100 420 A 700 300 0 0 1 1100 420"
-          fill="none"
-          stroke="white"
-          stroke-width="9"
-          stroke-linecap="round"
-          opacity="0.38"
-          filter="url(#kary-dome-glow)"
+        <div
+          class="absolute inset-0 -top-[3px] h-[7px] rounded-full bg-gradient-to-r from-transparent via-white/35 to-transparent blur-[6px]"
         />
-        <path
-          d="M -100 420 A 700 300 0 0 1 1100 420"
-          fill="none"
-          stroke="white"
-          stroke-width="1.4"
-          stroke-linecap="round"
-          opacity="0.65"
-        />
-      </motion.g>
-    </motion.svg>
+      </motion.div>
+    </motion.div>
 
     <div class="relative grid h-full place-items-center px-8">
       <div class="flex w-full max-w-[520px] flex-col items-center">
         <motion.div
-          v-if="phase >= 3"
+          v-if="phase >= 1"
           class="text-center"
-          :initial="{ opacity: 0, y: 32, scale: 0.97 }"
-          :animate="{ opacity: 1, y: 0, scale: 1 }"
-          :transition="{ duration: 1.8, ease: [0.22, 1, 0.36, 1] }"
+          :initial="{ opacity: 0, scale: 1.08, filter: 'blur(12px)' }"
+          :animate="{ opacity: 1, scale: 1, filter: 'blur(0px)' }"
+          :transition="{ duration: 1.6, delay: 0.35, ease: [0.16, 1, 0.3, 1] }"
         >
           <h1
-            class="kary-float bg-gradient-to-b from-white via-white to-white/50 bg-clip-text text-[46px] font-light tracking-[0.5em] text-transparent drop-shadow-[0_0_28px_rgba(255,255,255,0.12)]"
+            class="pl-[0.45em] bg-gradient-to-b from-white via-white to-white/50 bg-clip-text text-[48px] font-light tracking-[0.45em] text-transparent drop-shadow-[0_0_24px_rgba(255,255,255,0.14)]"
           >
             KARY
           </h1>
         </motion.div>
 
         <motion.div
-          class="mt-12 w-full"
-          :class="phase >= 4 ? 'pointer-events-auto' : 'pointer-events-none'"
-          :initial="{ opacity: 0, y: 16 }"
-          :animate="phase >= 4 ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }"
-          :transition="{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }"
+          class="mt-10 w-full rounded-[22px] border border-white/[0.1] bg-white/[0.03] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+          :class="phase >= 2 ? 'pointer-events-auto' : 'pointer-events-none'"
+          :initial="{ opacity: 0, y: 28, scale: 0.96 }"
+          :animate="phase >= 2 ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 28, scale: 0.96 }"
+          :transition="{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }"
         >
           <p class="text-center text-[13px] text-white/85">Добавь сабку</p>
           <p class="mt-1 text-center text-[12px] text-white/40">ключ или ссылка на подписку</p>

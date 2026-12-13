@@ -807,34 +807,49 @@ func isValidSHA256(digest string) bool {
 	return true
 }
 
-// isNewerVersion compares date-based releases and beta sequence numbers.
-// A stable release of the same date supersedes the betas that preceded it when
-// the beta channel is off. With the beta channel on, a same-day beta is offered
-// on top of the stable release so testers keep moving forward.
+// isNewerVersion compares SemVer (X.Y.Z[-beta.N]) and legacy date-based
+// (YYYY.MM.DD[-beta.N]) releases. Any valid SemVer release supersedes legacy
+// date-based releases so existing users can upgrade seamlessly.
 func isNewerVersion(latest, current string, allowPrerelease bool) bool {
-	type version struct {
-		date   time.Time
-		beta   bool
-		number int
+	type parsedVersion struct {
+		isSemver bool
+		major    int
+		minor    int
+		patch    int
+		date     time.Time
+		beta     bool
+		number   int
 	}
-	parse := func(raw string) (version, bool) {
+	parse := func(raw string) (parsedVersion, bool) {
 		v := strings.TrimPrefix(strings.TrimSpace(raw), "v")
 		parts := strings.SplitN(v, "-beta.", 2)
-		date, err := time.Parse("2006.01.02", parts[0])
-		if err != nil {
-			return version{}, false
-		}
-		parsed := version{date: date}
+		var parsed parsedVersion
 		if len(parts) == 2 {
 			if parts[1] == "" || strings.Contains(parts[1], "-") {
-				return version{}, false
+				return parsedVersion{}, false
 			}
 			n, err := strconv.Atoi(parts[1])
 			if err != nil || n < 1 {
-				return version{}, false
+				return parsedVersion{}, false
 			}
 			parsed.beta, parsed.number = true, n
 		}
+		if date, err := time.Parse("2006.01.02", parts[0]); err == nil {
+			parsed.date = date
+			return parsed, true
+		}
+		nums := strings.Split(parts[0], ".")
+		if len(nums) != 3 {
+			return parsedVersion{}, false
+		}
+		major, err1 := strconv.Atoi(nums[0])
+		minor, err2 := strconv.Atoi(nums[1])
+		patch, err3 := strconv.Atoi(nums[2])
+		if err1 != nil || err2 != nil || err3 != nil || major < 0 || minor < 0 || patch < 0 || major >= 2000 {
+			return parsedVersion{}, false
+		}
+		parsed.isSemver = true
+		parsed.major, parsed.minor, parsed.patch = major, minor, patch
 		return parsed, true
 	}
 	l, ok := parse(latest)
@@ -844,6 +859,27 @@ func isNewerVersion(latest, current string, allowPrerelease bool) bool {
 	c, ok := parse(current)
 	if !ok {
 		return false
+	}
+	if l.isSemver && !c.isSemver {
+		return true
+	}
+	if !l.isSemver && c.isSemver {
+		return false
+	}
+	if l.isSemver {
+		if l.major != c.major {
+			return l.major > c.major
+		}
+		if l.minor != c.minor {
+			return l.minor > c.minor
+		}
+		if l.patch != c.patch {
+			return l.patch > c.patch
+		}
+		if l.beta && c.beta {
+			return l.number > c.number
+		}
+		return !l.beta && c.beta
 	}
 	if l.date.After(c.date) {
 		return true
