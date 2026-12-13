@@ -1,0 +1,244 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-base: #ffffff;
+  --color-panel: #ffffff;
+  --color-panel-2: #f5f5f7;
+  --color-line: #e9e9ee;
+  --color-brand: #1d1d1f;
+  --color-violet: #86868b;
+  --color-lilac: #3a3a3f;
+  --color-muted: #6e6e73;
+  --color-accent: #0071e3;
+  --color-accent-2: #0071e3;
+  --color-accent-3: #0071e3;
+
+  --font-sans: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  --animate-float: float 9s ease-in-out infinite;
+}
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* тёмная тема в духе iOS: чистый чёрный и графитовые панели, без неона */
+:root[data-theme='dark'] {
+  --color-base: #000000;
+  --color-panel: #1c1c1e;
+  --color-panel-2: #2c2c2e;
+  --color-line: #38383a;
+  --color-brand: #f5f5f7;
+  --color-violet: #98989d;
+  --color-lilac: #d1d1d6;
+  --color-muted: #98989d;
+  --color-accent: #0a84ff;
+  --color-accent-2: #0a84ff;
+  --color-accent-3: #0a84ff;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Manrope';
+  src: url('/fonts/Manrope-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-base);
+    color: var(--color-brand);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+    transition: background-color 0.4s ease;
+  }
+
+  ::selection {
+    background: rgba(10, 132, 255, 0.28);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.16);
+    border-radius: 999px;
+    border: 3px solid var(--color-base);
+  }
+  :root[data-theme='dark'] ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 0, 0, 0.28);
+  }
+}
+
+@layer components {
+  .panel {
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    background: var(--color-panel);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.04),
+      0 12px 32px -18px rgba(0, 0, 0, 0.16);
+  }
+  :root[data-theme='dark'] .panel {
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.5),
+      0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  }
+
+  .panel-hover {
+    transition:
+      transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .panel-hover:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.04),
+      0 24px 48px -24px rgba(0, 0, 0, 0.22);
+  }
+  :root[data-theme='dark'] .panel-hover:hover {
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.5),
+      0 28px 52px -26px rgba(0, 0, 0, 0.95);
+  }
+
+  .hairline {
+    background-image: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.09), transparent);
+  }
+  :root[data-theme='dark'] .hairline {
+    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  }
+
+  .marquee {
+    animation: marquee 46s linear infinite;
+  }
+  .marquee-mask {
+    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  }
+  .marquee:hover .marquee {
+    animation-play-state: paused;
+  }
+
+  /* «обои» рабочего стола под макетом окна */
+  .wallpaper {
+    background:
+      radial-gradient(ellipse at 16% 8%, rgba(118, 160, 224, 0.34), transparent 58%),
+      radial-gradient(ellipse at 84% 86%, rgba(166, 148, 220, 0.26), transparent 58%),
+      linear-gradient(145deg, #e8edf6 0%, #f8f9fc 52%, #e7eaf3 100%);
+  }
+  .wallpaper::after {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.5) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.5) 1px, transparent 1px);
+    background-size: 34px 34px;
+    content: '';
+    opacity: 0.28;
+    pointer-events: none;
+  }
+  :root[data-theme='dark'] .wallpaper {
+    background:
+      radial-gradient(ellipse at 16% 8%, rgba(48, 82, 150, 0.38), transparent 58%),
+      radial-gradient(ellipse at 84% 86%, rgba(86, 62, 140, 0.3), transparent 58%),
+      linear-gradient(145deg, #0c1019 0%, #141927 52%, #0a0d15 100%);
+  }
+  :root[data-theme='dark'] .wallpaper::after {
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    opacity: 0.6;
+  }
+}
+
+/* плавная смена темы: круговая волна от кнопки */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.55s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(root) {
+  animation-name: theme-out;
+}
+
+::view-transition-new(root) {
+  animation-name: theme-in;
+}
+
+@keyframes theme-out {
+  to {
+    opacity: 0.85;
+  }
+}
+
+@keyframes theme-in {
+  from {
+    clip-path: circle(0 at var(--tx, 50%) var(--ty, 0%));
+    opacity: 0.6;
+  }
+  to {
+    clip-path: circle(140% at var(--tx, 50%) var(--ty, 0%));
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
