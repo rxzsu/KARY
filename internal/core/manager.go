@@ -544,15 +544,23 @@ func (m *Manager) Stop() error {
 	m.stopping = true
 	m.mu.Unlock()
 
-	_ = cmd.Process.Kill()
-	if done != nil {
+	// Restore the proxy before shutting the core down so applications are not
+	// briefly pointed at a port that is already gone.
+	_ = applySystemProxy("", 0, false)
+
+	if err := signalCoreGraceful(cmd.Process); err != nil {
+		m.addLog(LogEntry{Level: "warn", Message: "мягкая остановка ядра недоступна: " + err.Error(), Time: time.Now().UnixMilli()})
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		m.addLog(LogEntry{Level: "warn", Message: "ядро не вышло за 5 с — завершается принудительно", Time: time.Now().UnixMilli()})
+		_ = cmd.Process.Kill()
 		select {
 		case <-done:
-		case <-time.After(3 * time.Second):
+		case <-time.After(2 * time.Second):
 		}
 	}
-
-	_ = applySystemProxy("", 0, false)
 
 	m.mu.Lock()
 	m.cmd = nil
