@@ -86,6 +86,25 @@ func TestIsNewerVersion(t *testing.T) {
 	}
 }
 
+func TestParseConflictingProcesses(t *testing.T) {
+	data := []byte("\"happd\",\"5156\",\"Console\",\"1\",\"12 345 K\"\n" +
+		"\"zapret\",\"820\",\"Console\",\"1\",\"9 000 K\"\n" +
+		"\"winws\",\"821\",\"Console\",\"1\",\"8 000 K\"\n" +
+		"\"sing-box\",\"900\",\"Console\",\"1\",\"7 000 K\"\n" +
+		"\"explorer.exe\",\"1000\",\"Console\",\"1\",\"70 000 K\"\n")
+
+	got := parseConflictingProcesses(data, map[int]bool{900: true})
+	want := []string{"HAPP", "Zapret"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}
+
 func newTestService(t *testing.T) *CoreService {
 	t.Helper()
 	store := core.NewStore(t.TempDir())

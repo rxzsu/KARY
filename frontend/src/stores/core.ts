@@ -61,6 +61,7 @@ export const useCore = defineStore('core', () => {
   const error = ref('')
   const info = ref<Record<string, string | undefined>>({})
   const configStale = ref(false)
+  const conflicts = ref<string[]>([])
   const welcome = ref(false)
   const favorites = ref<string[]>(loadFavorites())
   let serverSwitchStartedAt = 0
@@ -127,6 +128,15 @@ export const useCore = defineStore('core', () => {
 
     await refreshAll()
     info.value = (await CoreService.AppInfo()) ?? {}
+    await refreshConflicts()
+  }
+
+  async function refreshConflicts() {
+    try {
+      conflicts.value = (await CoreService.ConflictingProcesses()) ?? []
+    } catch {
+      conflicts.value = []
+    }
   }
 
   async function refreshAll() {
@@ -141,6 +151,7 @@ export const useCore = defineStore('core', () => {
     busy.value = true
     disconnecting.value = state.value.running
     error.value = ''
+    if (!state.value.running) await refreshConflicts()
     try {
       if (state.value.running) {
         await CoreService.Disconnect()
@@ -280,6 +291,8 @@ export const useCore = defineStore('core', () => {
     error,
     info,
     configStale,
+    conflicts,
+    refreshConflicts,
     welcome,
     favorites,
     toggleFavorite,

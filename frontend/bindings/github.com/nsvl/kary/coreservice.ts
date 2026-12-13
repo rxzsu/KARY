@@ -48,6 +48,15 @@ export function CheckUpdate(): $CancellablePromise<$models.UpdateInfo> {
     return $Call.ByID(2721282167);
 }
 
+/**
+ * ConflictingProcesses lists other VPN/proxy tools that may occupy ports,
+ * intercept traffic or otherwise interfere with KARY. Our own PID and the
+ * sing-box child started by KARY are excluded.
+ */
+export function ConflictingProcesses(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(102832885);
+}
+
 export function Connect(): $CancellablePromise<void> {
     return $Call.ByID(702891500);
 }

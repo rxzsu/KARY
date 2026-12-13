@@ -1046,3 +1046,14 @@ func (m *Manager) Shutdown() {
 func (m *Manager) DataDir() string { return m.store.Dir() }
 
 func (m *Manager) CorePath() string { return m.corePath }
+
+// CorePID returns the PID of the sing-box process started by KARY, if any.
+// It is used to avoid reporting our own core as a conflicting VPN process.
+func (m *Manager) CorePID() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.cmd == nil || m.cmd.Process == nil {
+		return 0
+	}
+	return m.cmd.Process.Pid
+}

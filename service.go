@@ -483,6 +483,74 @@ func (s *CoreService) AppInfo() map[string]string {
 	}
 }
 
+var conflictingVPNProcesses = map[string]string{
+	"happd":       "HAPP",
+	"zapret":      "Zapret",
+	"winws":       "Zapret",
+	"goodbyedpi":  "GoodbyeDPI",
+	"wireguard":   "WireGuard",
+	"openvpn":     "OpenVPN",
+	"clash":       "Clash",
+	"clash-win64": "Clash",
+	"clash-verge": "Clash Verge",
+	"mihomo":      "Mihomo",
+	"v2ray":       "V2Ray",
+	"v2rayn":      "V2RayN",
+	"xray":        "Xray",
+	"nekoray":     "NekoRay",
+	"sing-box":    "sing-box",
+	"proxifier":   "Proxifier",
+	"ccproxy":     "CCProxy",
+}
+
+var tasklistOutput = func() ([]byte, error) {
+	cmd := exec.Command("tasklist", "/FO", "CSV", "/NH")
+	core.HideWindow(cmd)
+	return cmd.Output()
+}
+
+// ConflictingProcesses lists other VPN/proxy tools that may occupy ports,
+// intercept traffic or otherwise interfere with KARY. Our own PID and the
+// sing-box child started by KARY are excluded.
+func (s *CoreService) ConflictingProcesses() []string {
+	out, err := tasklistOutput()
+	if err != nil {
+		return nil
+	}
+	exclude := map[int]bool{os.Getpid(): true}
+	if pid := s.mgr.CorePID(); pid > 0 {
+		exclude[pid] = true
+	}
+	return parseConflictingProcesses(out, exclude)
+}
+
+func parseConflictingProcesses(data []byte, exclude map[int]bool) []string {
+	records, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
+	if err != nil {
+		return nil
+	}
+	seen := make(map[string]bool)
+	for _, rec := range records {
+		if len(rec) < 2 {
+			continue
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(rec[1]))
+		if err == nil && exclude[pid] {
+			continue
+		}
+		name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(rec[0]), ".exe"))
+		if label, ok := conflictingVPNProcesses[name]; ok {
+			seen[label] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for label := range seen {
+		out = append(out, label)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // downloadSubscription fetches a subscription URL. A non-zero proxyPort routes
 // the request through the local core, which is how KARY reaches provider panels
 // that are unreachable from the host network.

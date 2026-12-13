@@ -46,6 +46,7 @@ const updatePercent = computed(() => {
 })
 const updateHasTotal = computed(() => (updateProgress.value?.total ?? 0) > 0)
 const renderedUpdateNotes = computed(() => renderMarkdown(updateInfo.value?.notes ?? ''))
+const conflictText = computed(() => store.conflicts.join(', '))
 
 function openChangelogLink(event: MouseEvent) {
   const target = event.target
@@ -164,6 +165,18 @@ onBeforeUnmount(() => {
     @click="closeCtx"
   >
     <TitleBar v-if="!isMobile" />
+    <Transition name="fade">
+      <div
+        v-if="store.conflicts.length"
+        class="mx-4 mt-3 flex shrink-0 items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.07] px-4 py-2.5 text-[12px] text-amber-100/90"
+      >
+        <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-amber-400/15 text-[13px] text-amber-300">!</span>
+        <span class="min-w-0 flex-1">
+          Возможно, что-то мешает работе VPN: <span class="font-medium text-amber-200">{{ conflictText }}</span>.
+          Закрой эти процессы или смени порт в настройках.
+        </span>
+      </div>
+    </Transition>
     <div class="flex min-h-0 flex-1">
       <main class="relative min-w-0 flex-1">
         <Transition name="fade">
