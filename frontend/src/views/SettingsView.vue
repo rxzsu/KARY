@@ -1200,16 +1200,6 @@ async function save() {
             <span class="truncate text-white/70">{{ store.info.dataDir }}</span>
           </div>
           <div class="flex items-center justify-between px-4 py-3">
-            <span class="text-white/50">Приветствие</span>
-            <button
-              type="button"
-              class="rounded-lg border border-white/12 bg-white/[0.04] px-3 py-1.5 text-[12px] text-white/80 transition-colors hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
-              @click="store.welcome = true"
-            >
-              Посмотреть анимацию
-            </button>
-          </div>
-          <div class="flex items-center justify-between px-4 py-3">
             <span class="text-white/50">Бэкап настроек</span>
             <div class="flex items-center gap-2">
               <input ref="importInput" type="file" accept=".json,application/json" class="hidden" @change="importSettings" />
