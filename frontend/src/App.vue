@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
     <TitleBar v-if="!isMobile" />
     <div class="flex min-h-0 flex-1">
       <main class="relative min-w-0 flex-1">
-        <Transition name="fade" mode="out-in">
+        <Transition name="fade">
           <component :is="current" :key="store.tab" />
         </Transition>
       </main>

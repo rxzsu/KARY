@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
 import type { LogEntry, Node, Profile, Settings, State } from '../../bindings/github.com/nsvl/kary/internal/core/models'
@@ -45,8 +45,8 @@ export const useCore = defineStore('core', () => {
   })
   const profiles = ref<Profile[]>([])
   const activeProfile = ref<Profile | null>(null)
-  const logs = ref<LogEntry[]>([])
-  const traffic = ref<Traffic>({ up: 0, down: 0 })
+  const logs = shallowRef<LogEntry[]>([])
+  const traffic = shallowRef<Traffic>({ up: 0, down: 0 })
   const tab = ref<Tab>('home')
   const busy = ref(false)
   const disconnecting = ref(false)

@@ -4,13 +4,13 @@ import { Events } from '@wailsio/runtime'
 import { motion } from 'motion-v'
 import LightRays from '../components/LightRays.vue'
 import ProviderCard from '../components/ProviderCard.vue'
+import TrafficMetrics from '../components/TrafficMetrics.vue'
 import { useCore } from '../stores/core'
 import { CoreService } from '../../bindings/github.com/nsvl/kary'
 import type { IPInfo, SpeedResult } from '../../bindings/github.com/nsvl/kary/models'
-import { delayLabel, delayTone, fmtSpeed, fmtUptime } from '../lib/format'
+import { delayLabel, delayTone } from '../lib/format'
 
 const store = useCore()
-const now = ref(Date.now())
 const showLocations = ref(true)
 const showNetModal = ref(false)
 const showAdminModal = ref(false)
@@ -25,7 +25,6 @@ type SpeedPhase = 'idle' | 'download' | 'upload' | 'jitter'
 const speedPhase = ref<SpeedPhase>('idle')
 const netErr = ref('')
 const actionMsg = ref<{ text: string; ok: boolean } | null>(null)
-let timer: number | undefined
 let msgTimer: number | undefined
 
 function showActionMsg(text: string, ok: boolean) {
@@ -165,7 +164,6 @@ const phaseLabel = computed(() => {
 let unsubSpeed: (() => void) | undefined
 
 onMounted(() => {
-  timer = window.setInterval(() => (now.value = Date.now()), 1000)
   unsubSpeed = Events.On('core:speedtest', (e) => {
     if (!testingSpeed.value) return
     const data = e.data as Partial<SpeedResult> & { phase?: string }
@@ -178,13 +176,11 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer)
   if (msgTimer) window.clearTimeout(msgTimer)
   unsubSpeed?.()
 })
 
 const node = computed(() => store.currentNode)
-const uptime = computed(() => fmtUptime(store.state.startedAt, now.value))
 const raysColor = computed(() => (store.running ? '#34d399' : '#ffffff'))
 
 function cleanNodeName(name: string): string {
@@ -261,14 +257,16 @@ function formatStack(n: any): string {
       <LightRays
         rays-origin="top-center"
         :rays-color="raysColor"
-        :rays-speed="0.8"
+        :rays-speed="0.45"
         :light-spread="0.55"
         :ray-length="2.8"
         :glow="0.55"
         :haze="0.25"
         :opacity="store.running ? 0.85 : 0.65"
-        follow-mouse
-        :mouse-influence="0.1"
+        :follow-mouse="false"
+        :cursor-shadow="false"
+        :click-pulse="false"
+        :max-device-pixel-ratio="1.25"
       />
     </div>
 
@@ -438,26 +436,7 @@ function formatStack(n: any): string {
         </div>
 
         <!-- Метрики -->
-        <div class="mx-auto grid w-full max-w-[540px] grid-cols-3 gap-3">
-          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-xl">
-            <div class="text-[10px] font-medium uppercase tracking-[0.12em] text-white/40">Приём</div>
-            <div class="mt-1 text-[14px] font-medium tabular-nums text-white/90">
-              {{ fmtSpeed(store.traffic.down) }}
-            </div>
-          </div>
-          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-xl">
-            <div class="text-[10px] font-medium uppercase tracking-[0.12em] text-white/40">Отдача</div>
-            <div class="mt-1 text-[14px] font-medium tabular-nums text-white/90">
-              {{ fmtSpeed(store.traffic.up) }}
-            </div>
-          </div>
-          <div class="rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-xl">
-            <div class="text-[10px] font-medium uppercase tracking-[0.12em] text-white/40">Сессия</div>
-            <div class="mt-1 text-[14px] font-medium tabular-nums text-white/90">
-              {{ store.running ? uptime : '—' }}
-            </div>
-          </div>
-        </div>
+        <TrafficMetrics />
 
         <!-- Кнопка открытия проверки IP и спидтеста -->
         <div
