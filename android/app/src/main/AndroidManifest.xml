@@ -9,7 +9,7 @@
         android:allowBackup="true"
         android:label="KARY"
         android:supportsRtl="true"
-        android:theme="@style/Theme.AppCompat.NoActionBar">
+        android:theme="@style/Theme.KARY">
 
         <activity
             android:name=".MainActivity"

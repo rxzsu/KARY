@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import com.nsvl.kary.ui.VpnController
 
 class KaryVpnService : VpnService() {
 
@@ -47,11 +48,19 @@ class KaryVpnService : VpnService() {
         tunInterface = builder.establish()
         // TODO: передать tunInterface.fd в libbox (sing-box) после добавления libbox.aar в app/libs/
         isRunning = true
+        VpnController.setActiveNode("Локальный узел")
+        VpnController.setRunning(true)
+        VpnController.addLog("warn", "sing-box не подключён: TUN создан, но маршрутизация ещё не активна")
     }
 
     private fun stopVpn() {
         isRunning = false
-        runCatching { tunInterface?.close() }
+        VpnController.setRunning(false)
+        try {
+            tunInterface?.close()
+        } catch (_: Exception) {
+            // fd уже закрыт системой
+        }
         tunInterface = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
