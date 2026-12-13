@@ -18,6 +18,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Setup Go
         uses: actions/setup-go@v7
@@ -54,14 +57,34 @@ jobs:
         shell: pwsh
         run: |
           $base = '1.0.0'
-          $tags = git tag --list 'v*.*.*' --sort=-v:refname
-          foreach ($t in $tags) {
+          $stable = @()
+          foreach ($t in (git tag --list 'v*.*.*')) {
             if ($t -match '^v(\d+)\.(\d+)\.(\d+)$' -and [int]$Matches[1] -lt 2000) {
-              $base = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
-              break
+              $stable += [pscustomobject]@{
+                Major = [int]$Matches[1]
+                Minor = [int]$Matches[2]
+                Patch = [int]$Matches[3]
+              }
             }
           }
-          $ver = "$base-beta.${{ github.run_number }}"
+          if ($stable.Count -gt 0) {
+            $latest = $stable | Sort-Object Major, Minor, Patch -Descending | Select-Object -First 1
+            $base = "$($latest.Major).$($latest.Minor).$($latest.Patch + 1)"
+          }
+
+          # beta counter is scoped to the base version: a new stable tag
+          # changes the base and therefore restarts the counter at 1.
+          $beta = 0
+          $prefix = "v$base-beta."
+          foreach ($t in (git tag --list "$prefix*")) {
+            if ($t -match ([regex]::Escape($prefix) + '(\d+)$')) {
+              $n = [int]$Matches[1]
+              if ($n -gt $beta) { $beta = $n }
+            }
+          }
+          $beta++
+          $ver = "$base-beta.$beta"
+          Write-Host "Prerelease version: $ver (base $base, beta $beta)"
           echo "ver=$ver" >> $env:GITHUB_OUTPUT
 
       - name: Download sing-box core
