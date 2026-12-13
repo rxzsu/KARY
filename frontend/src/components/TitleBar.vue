@@ -6,6 +6,7 @@ import { fmtSpeed } from '../lib/format'
 
 const store = useCore()
 const node = computed(() => store.currentNode)
+const isBeta = computed(() => /-beta\./i.test(store.info.version ?? ''))
 
 function cleanNodeName(name: string): string {
   return name.replace(/[\u{1F1E6}-\u{1F1FF}]{2}\s*/gu, '').trim()
@@ -44,6 +45,12 @@ function close() {
   >
     <div class="flex items-center gap-2">
       <span class="text-[12px] font-semibold tracking-[0.22em] text-white/80">KARY</span>
+      <span
+        v-if="isBeta"
+        class="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.14em] text-emerald-300"
+      >
+        BETA
+      </span>
     </div>
 
     <div

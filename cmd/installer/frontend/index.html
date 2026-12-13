@@ -104,24 +104,57 @@
       box-shadow: 0 12px 36px rgba(255,255,255,0.12);
       animation: fadeUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
+    .splash::before {
+      content: ""; position: absolute; width: 240px; height: 240px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(52,211,153,0.14), transparent 68%);
+      filter: blur(12px); pointer-events: none;
+    }
+    .goo-glow { filter: drop-shadow(0 0 12px rgba(52,211,153,0.32)); }
+    #ver-badge.beta {
+      background: rgba(52,211,153,0.12);
+      color: #6ee7b7;
+      border: 1px solid rgba(52,211,153,0.2);
+    }
   </style>
 </head>
 <body>
   <div class="wrap" style="position:relative;">
     <div id="splash" class="splash">
       <img src="/logo.png" alt="KARY" />
-      <svg width="96" height="34" viewBox="0 0 120 44">
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <defs>
-          <filter id="inst-gooey">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur" />
-            <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="goo" />
+          <filter id="inst-gooey" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
+            <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
+            <feGaussianBlur in="goo" stdDeviation="0.35" />
           </filter>
+          <linearGradient id="goo-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="55%" stop-color="#d9f7e7" />
+            <stop offset="100%" stop-color="#34d399" />
+          </linearGradient>
+          <symbol id="goo-loader" viewBox="0 0 120 44">
+            <g filter="url(#inst-gooey)" fill="url(#goo-grad)">
+              <circle cx="40" cy="22" r="7">
+                <animate attributeName="cx" values="40;80;40" dur="1.35s" repeatCount="indefinite" />
+                <animate attributeName="cy" values="22;18;22" dur="1.35s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="80" cy="22" r="7">
+                <animate attributeName="cx" values="80;40;80" dur="1.35s" repeatCount="indefinite" />
+                <animate attributeName="cy" values="22;26;22" dur="1.35s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="60" cy="22" r="5">
+                <animate attributeName="r" values="5;6.2;5" dur="1.35s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="60" cy="22" r="3" opacity="0.65">
+                <animate attributeName="cx" values="52;68;52" dur="1.8s" repeatCount="indefinite" />
+              </circle>
+            </g>
+          </symbol>
         </defs>
-        <g filter="url(#inst-gooey)" fill="#ffffff">
-          <circle cx="60" cy="22" r="7"><animate attributeName="cx" values="40;80;40" dur="1.3s" repeatCount="indefinite" /></circle>
-          <circle cx="60" cy="22" r="7"><animate attributeName="cx" values="80;40;80" dur="1.3s" repeatCount="indefinite" /></circle>
-          <circle cx="60" cy="22" r="5" />
-        </g>
+      </svg>
+      <svg class="goo-glow" width="112" height="40" viewBox="0 0 120 44">
+        <use href="#goo-loader" />
       </svg>
     </div>
     <header class="drag">
@@ -161,12 +194,8 @@
         </div>
 
         <div id="step-progress" class="card hidden" style="text-align:center; padding:22px 18px;">
-          <svg width="96" height="34" viewBox="0 0 120 44" style="margin:0 auto 10px; display:block;">
-            <g filter="url(#inst-gooey)" fill="#ffffff">
-              <circle cx="60" cy="22" r="7"><animate attributeName="cx" values="40;80;40" dur="1.3s" repeatCount="indefinite" /></circle>
-              <circle cx="60" cy="22" r="7"><animate attributeName="cx" values="80;40;80" dur="1.3s" repeatCount="indefinite" /></circle>
-              <circle cx="60" cy="22" r="5" />
-            </g>
+          <svg class="goo-glow" width="112" height="40" viewBox="0 0 120 44" style="margin:0 auto 10px; display:block;">
+            <use href="#goo-loader" />
           </svg>
           <div class="label" id="prog-text">Подготовка…</div>
           <div class="bar-bg"><div class="bar-fill" id="prog-bar"></div></div>
@@ -216,7 +245,12 @@
         const res = await fetch('/api/default-dir');
         const data = await res.json();
         if (data.dir) document.getElementById('dir').value = data.dir;
-        if (data.version) document.getElementById('ver-badge').textContent = 'v' + data.version;
+        if (data.version) {
+          const badge = document.getElementById('ver-badge');
+          const beta = /beta/i.test(data.version);
+          badge.textContent = (beta ? 'BETA ' : 'v') + data.version.replace(/^v/, '');
+          badge.classList.toggle('beta', beta);
+        }
       } catch {}
     });
     let done = false;
