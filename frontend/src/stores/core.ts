@@ -41,6 +41,13 @@ export const useCore = defineStore('core', () => {
     dnsServer: '',
     fakeIP: false,
     splitDNS: false,
+    autoConnect: false,
+    startMinimized: false,
+    allowLAN: false,
+    tunMTU: 9000,
+    logLevel: 'warn',
+    bypassLAN: true,
+    bypassRU: false,
     customRules: [],
   })
   const profiles = ref<Profile[]>([])

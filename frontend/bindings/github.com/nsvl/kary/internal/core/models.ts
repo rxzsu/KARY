@@ -145,6 +145,41 @@ export interface Settings {
      * resolve geosite-cn domains locally
      */
     "splitDNS": boolean;
+
+    /**
+     * connect automatically on app launch
+     */
+    "autoConnect": boolean;
+
+    /**
+     * start minimized to system tray
+     */
+    "startMinimized": boolean;
+
+    /**
+     * listen mixed inbound on 0.0.0.0
+     */
+    "allowLAN": boolean;
+
+    /**
+     * MTU for TUN interface (default 9000)
+     */
+    "tunMTU": number;
+
+    /**
+     * sing-box log level: trace, debug, info, warn, error
+     */
+    "logLevel": string;
+
+    /**
+     * route private/LAN IPs directly
+     */
+    "bypassLAN": boolean;
+
+    /**
+     * route .ru domains and RU GeoIP directly
+     */
+    "bypassRU": boolean;
     "customRules"?: RouteRule[] | null;
 }
 
