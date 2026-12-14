@@ -576,6 +576,10 @@ func parseConflictingProcesses(data []byte, exclude map[int]bool) []ConflictingP
 		}
 		name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(rec[0]), ".exe"))
 		label, ok := conflictingVPNProcesses[name]
+		if !ok && strings.HasSuffix(name, "x") {
+			// Some builds run as happdX / winws2X.
+			label, ok = conflictingVPNProcesses[strings.TrimSuffix(name, "x")]
+		}
 		if !ok || seen[label] {
 			continue
 		}

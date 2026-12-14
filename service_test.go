@@ -91,6 +91,7 @@ func TestParseConflictingProcesses(t *testing.T) {
 	data := []byte("\"happd\",\"5156\",\"Console\",\"1\",\"12 345 K\"\n" +
 		"\"zapret\",\"820\",\"Console\",\"1\",\"9 000 K\"\n" +
 		"\"winws\",\"821\",\"Console\",\"1\",\"8 000 K\"\n" +
+		"\"winws2X\",\"822\",\"Console\",\"1\",\"8 000 K\"\n" +
 		"\"sing-box\",\"900\",\"Console\",\"1\",\"7 000 K\"\n" +
 		"\"explorer.exe\",\"1000\",\"Console\",\"1\",\"70 000 K\"\n")
 
