@@ -2,6 +2,8 @@ package main
 
 import (
 	"embed"
+	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -40,6 +42,13 @@ func main() {
 	}
 	dataDir := filepath.Join(configDir, "KARY")
 
+	var logFile *os.File
+	if f, err := os.OpenFile(filepath.Join(dataDir, "kary.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+		logFile = f
+		defer f.Close()
+		log.SetOutput(io.MultiWriter(os.Stderr, f))
+	}
+
 	store := core.NewStore(dataDir)
 	corePath, err := assets.ExtractCore(filepath.Join(dataDir, "bin"))
 	if err != nil {
@@ -48,6 +57,11 @@ func main() {
 
 	var app *application.App
 	emit := func(name string, data any) {
+		if logFile != nil {
+			if entry, ok := data.(core.LogEntry); ok && name == "core:log" {
+				fmt.Fprintf(logFile, "[%s] %s\n", entry.Level, entry.Message)
+			}
+		}
 		if app != nil {
 			app.Event.Emit(name, data)
 		}
