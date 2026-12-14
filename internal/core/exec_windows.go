@@ -14,7 +14,7 @@ func hideWindow(cmd *exec.Cmd) {
 	// only, so the core can close its TUN interface before exiting.
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
-		CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP,
+		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP,
 	}
 }
 

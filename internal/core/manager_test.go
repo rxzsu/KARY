@@ -633,6 +633,54 @@ func TestUpdateSettingsRestartsCoreOnPortChange(t *testing.T) {
 	}
 }
 
+func TestStartAfterStop(t *testing.T) {
+	core := filepath.Join("..", "assets", "bin", "sing-box.exe")
+	if _, err := os.Stat(core); err != nil {
+		t.Skip("core binary not found")
+	}
+	stubSystemProxy(t)
+
+	dir := t.TempDir()
+	store := NewStore(dir)
+	mixed := freePort(t, 32300)
+	clashPort := freePort(t, mixed+1)
+	set := defaultSettings()
+	set.MixedPort = mixed
+	set.ClashPort = clashPort
+	set.SystemProxy = false
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := ParseLinks(sampleLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveProfiles([]Profile{{ID: "p", Name: "p", Nodes: nodes}}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewManager(store, core, nil)
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := m.Start(); err != nil {
+			for _, l := range m.Logs() {
+				t.Logf("[%s] %s", l.Level, l.Message)
+			}
+			t.Fatalf("start %d: %v", i+1, err)
+		}
+		conn, err := dialTCP("127.0.0.1", mixed)
+		if err != nil {
+			t.Fatalf("mixed inbound is not listening after start %d: %v", i+1, err)
+		}
+		_ = conn.Close()
+		if err := m.Stop(); err != nil {
+			t.Fatalf("stop %d: %v", i+1, err)
+		}
+	}
+}
+
 func TestKillSwitchOnUnexpectedExit(t *testing.T) {
 	core := filepath.Join("..", "assets", "bin", "sing-box.exe")
 	if _, err := os.Stat(core); err != nil {
