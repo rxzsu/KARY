@@ -548,18 +548,12 @@ func (m *Manager) Stop() error {
 	// briefly pointed at a port that is already gone.
 	_ = applySystemProxy("", 0, false)
 
-	if err := signalCoreGraceful(cmd.Process); err != nil {
-		m.addLog(LogEntry{Level: "warn", Message: "мягкая остановка ядра недоступна: " + err.Error(), Time: time.Now().UnixMilli()})
+	if err := cmd.Process.Kill(); err != nil {
+		m.addLog(LogEntry{Level: "warn", Message: "не удалось завершить ядро: " + err.Error(), Time: time.Now().UnixMilli()})
 	}
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
-		m.addLog(LogEntry{Level: "warn", Message: "ядро не вышло за 5 с — завершается принудительно", Time: time.Now().UnixMilli()})
-		_ = cmd.Process.Kill()
-		select {
-		case <-done:
-		case <-time.After(2 * time.Second):
-		}
+	case <-time.After(2 * time.Second):
 	}
 
 	m.mu.Lock()
